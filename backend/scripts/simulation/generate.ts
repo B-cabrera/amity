@@ -73,8 +73,17 @@ const ENERGIES: readonly (readonly [Energy, number])[] = [
 ];
 
 const STYLE_TRAITS = [
-  'planner', 'spontaneous', 'night-owl', 'early-bird', 'homebody', 'always-out',
-  'funny', 'good-listener', 'competitive', 'creative', 'chill',
+  'planner',
+  'spontaneous',
+  'night-owl',
+  'early-bird',
+  'homebody',
+  'always-out',
+  'funny',
+  'good-listener',
+  'competitive',
+  'creative',
+  'chill',
 ];
 
 const GENDERS = [
@@ -142,7 +151,8 @@ export function generateEntrants(
     const energy = pickWeighted(rng, ENERGIES);
     const traitCount = 1 + Math.floor(rng() * 3);
     const traits = new Set<string>();
-    while (traits.size < traitCount) traits.add(STYLE_TRAITS[Math.floor(rng() * STYLE_TRAITS.length)]);
+    while (traits.size < traitCount)
+      traits.add(STYLE_TRAITS[Math.floor(rng() * STYLE_TRAITS.length)]);
 
     const home = pickWeighted(
       rng,

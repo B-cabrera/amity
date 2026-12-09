@@ -36,9 +36,7 @@ for (const name of configNames) {
   if (!(name in configs)) throw new Error(`Unknown config "${name}"`);
 }
 
-const interests = loadInterests(
-  fileURLToPath(new URL('../../docs/INTERESTS.md', import.meta.url)),
-);
+const interests = loadInterests(fileURLToPath(new URL('../../docs/INTERESTS.md', import.meta.url)));
 
 type Reason = 'distance' | 'gender' | 'age' | 'no overlap' | 'taken / balance';
 
@@ -90,7 +88,8 @@ for (const name of configNames) {
       for (const pod of pods) {
         matched += pod.members.length;
         commonInterestSum += pod.commonInterests.length;
-        const formedOnInterests = config.passes.find((p) => p.name === pod.pass)?.overlap.kind === 'interests';
+        const formedOnInterests =
+          config.passes.find((p) => p.name === pod.pass)?.overlap.kind === 'interests';
         if (formedOnInterests && pod.commonInterests.length === 0) downgraded++;
         if (!energiesCompatible(pod.members)) mixedEnergy++;
         byPass.set(pod.pass, byPass.get(pod.pass)! + 1);
@@ -115,7 +114,9 @@ for (const name of configNames) {
       `\nusers=${size}  config=${name}  pod=${min}/${target}/${max}  energy=${values.energy}  nudge=${generateOptions.nudge}  spread=${generateOptions.spread}  (avg of ${seedCount} seeds)`,
     );
     console.log(`  matched:    ${pct(matched, total)}`);
-    console.log(`  unmatched:  ${pct(unmatchedTotal, total)}${reasonText ? ` (${reasonText})` : ''}`);
+    console.log(
+      `  unmatched:  ${pct(unmatchedTotal, total)}${reasonText ? ` (${reasonText})` : ''}`,
+    );
     console.log(
       `  pods/pass:  ${[...byPass].map(([p, n]) => `${p} ${(n / seedCount).toFixed(1)}`).join(' · ')}`,
     );
@@ -125,8 +126,12 @@ for (const name of configNames) {
         .map(([s, n]) => `${s}: ${pct(n, podCount)}`)
         .join(' · ')}`,
     );
-    console.log(`  avg common interests per pod: ${(commonInterestSum / (podCount || 1)).toFixed(1)}`);
-    console.log(`  interest pods that lost their interest headline to fill: ${pct(downgraded, podCount || 1)}`);
+    console.log(
+      `  avg common interests per pod: ${(commonInterestSum / (podCount || 1)).toFixed(1)}`,
+    );
+    console.log(
+      `  interest pods that lost their interest headline to fill: ${pct(downgraded, podCount || 1)}`,
+    );
     console.log(`  pods mixing outgoing + warm-up: ${pct(mixedEnergy, podCount || 1)}`);
     console.log(`  matcher time: ${(ms / seedCount).toFixed(0)} ms per drop`);
   }

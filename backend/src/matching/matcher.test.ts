@@ -8,12 +8,14 @@ const config = configs.original;
 const ALL: Gender[] = ['woman', 'man', 'nonbinary'];
 
 let nextId = 0;
-function entrant(overrides: Partial<Omit<Entrant, 'openTo' | 'interests' | 'excluded' | 'traits'>> & {
-  traits?: string[];
-  openTo?: Gender[];
-  interests?: string[];
-  excluded?: string[];
-} = {}): Entrant {
+function entrant(
+  overrides: Partial<Omit<Entrant, 'openTo' | 'interests' | 'excluded' | 'traits'>> & {
+    traits?: string[];
+    openTo?: Gender[];
+    interests?: string[];
+    excluded?: string[];
+  } = {},
+): Entrant {
   const interests = overrides.interests ?? ['hiking', 'coffee', 'board-games'];
   return {
     id: overrides.id ?? `u${nextId++}`,
@@ -45,7 +47,13 @@ describe('match', () => {
 
   it('never places a user with someone outside their open-to set, in either direction', () => {
     const womenOnly = entrant({ id: 'w', openTo: ['woman'] });
-    const entrants = [womenOnly, entrant(), entrant(), entrant({ gender: 'man' }), entrant({ gender: 'man' })];
+    const entrants = [
+      womenOnly,
+      entrant(),
+      entrant(),
+      entrant({ gender: 'man' }),
+      entrant({ gender: 'man' }),
+    ];
     const pod = podOf(match(entrants, config), 'w');
     assert.ok(pod);
     assert.ok(pod.members.every((m) => m.gender === 'woman'));
@@ -93,9 +101,7 @@ describe('match', () => {
   });
 
   it('falls back to a shared category in the last pass', () => {
-    const entrants = ['hiking', 'camping', 'kayaking'].map((i) =>
-      entrant({ interests: [i] }),
-    );
+    const entrants = ['hiking', 'camping', 'kayaking'].map((i) => entrant({ interests: [i] }));
     for (const e of entrants) (e.categories as Set<string>).add('outdoors');
     const result = match(entrants, config);
     assert.equal(result.pods.length, 1);

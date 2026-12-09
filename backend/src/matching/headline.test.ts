@@ -48,8 +48,14 @@ describe('placePhrase', () => {
 
 describe('podHeadline', () => {
   it('prefers shared interests, then category, then age and place', () => {
-    assert.equal(podHeadline(pod({ commonInterests: ['hiking', 'coffee'] }), names), 'You all like Hiking and Coffee!');
-    assert.equal(podHeadline(pod({ commonCategories: ['outdoors'] }), names), "You're all into Outdoors!");
+    assert.equal(
+      podHeadline(pod({ commonInterests: ['hiking', 'coffee'] }), names),
+      'You all like Hiking and Coffee!',
+    );
+    assert.equal(
+      podHeadline(pod({ commonCategories: ['outdoors'] }), names),
+      "You're all into Outdoors!",
+    );
     assert.equal(
       podHeadline(pod({ commonTraits: ['night-owl', 'planner'] }), names),
       "You're all night owls and planners.",
@@ -57,7 +63,9 @@ describe('podHeadline', () => {
     assert.equal(podHeadline(pod({}), names), "You're all in your late 20s, in Ballard.");
   });
   it('reads naturally with an age range', () => {
-    const p = pod({ members: [member(28, 'Ballard'), member(31, 'Fremont'), member(32, 'Queen Anne')] });
+    const p = pod({
+      members: [member(28, 'Ballard'), member(31, 'Fremont'), member(32, 'Queen Anne')],
+    });
     assert.equal(podHeadline(p, names), "You're all 28–32, around Seattle.");
   });
 });

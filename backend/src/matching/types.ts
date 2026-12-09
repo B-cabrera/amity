@@ -31,10 +31,7 @@ export interface AgeGapRule {
 }
 
 /** What every pod member must have in common for a pass to place them together. */
-export type Overlap =
-  | { kind: 'interests'; min: number }
-  | { kind: 'category' }
-  | { kind: 'none' };
+export type Overlap = { kind: 'interests'; min: number } | { kind: 'category' } | { kind: 'none' };
 
 export interface Pass {
   name: string;

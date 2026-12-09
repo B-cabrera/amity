@@ -168,7 +168,9 @@ function buildIndex(pool: Iterable<Entrant>, pass: Pass): Map<string, Entrant[]>
 }
 
 function commonOf(members: Entrant[], key: 'interests' | 'categories' | 'traits'): string[] {
-  return [...members.reduce<Set<string>>((acc, m) => intersect(acc, m[key]), new Set(members[0][key]))];
+  return [
+    ...members.reduce<Set<string>>((acc, m) => intersect(acc, m[key]), new Set(members[0][key])),
+  ];
 }
 
 /**
