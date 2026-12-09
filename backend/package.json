@@ -1,5 +1,5 @@
 {
-  "name": "circl-backend",
+  "name": "@amity/backend",
   "private": true,
   "type": "module",
   "scripts": {
