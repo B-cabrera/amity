@@ -3,13 +3,35 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "simulate": "tsx scripts/simulate.ts",
-    "test": "node --import tsx --test 'src/**/*.test.ts'",
-    "typecheck": "tsc"
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "test:watch": "vitest"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.10.7",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
+    "@types/supertest": "^7.2.1",
+    "drizzle-kit": "^0.31.11",
+    "supertest": "^7.3.2",
+    "typescript": "^5.7.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@amity/validation": "workspace:*",
+    "@supabase/supabase-js": "^2.120.0",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "http-status-codes": "^2.3.0",
+    "jwt-decode": "^4.0.0",
+    "postgres": "^3.4.10",
+    "tsx": "^4.23.15",
+    "winston": "^3.19.0",
+    "zod": "^4.6.7"
   }
 }

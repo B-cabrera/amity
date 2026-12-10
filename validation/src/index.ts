@@ -1,2 +1,3 @@
-// Shared zod schemas used by the app and the backend.
-export {};
+export * from './common.ts';
+export * from './auth.schema.ts';
+export * from './user.schema.ts';

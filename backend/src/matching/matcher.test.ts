@@ -1,5 +1,4 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, it } from 'vitest';
 import { configs } from './config.ts';
 import { isBalanced, match } from './matcher.ts';
 import type { Entrant, Gender } from './types.ts';
@@ -40,9 +39,9 @@ const podOf = (result: ReturnType<typeof match>, id: string) =>
 describe('match', () => {
   it('forms a pod of the target size from compatible entrants', () => {
     const result = match([entrant(), entrant(), entrant(), entrant()], config);
-    assert.equal(result.pods.length, 1);
-    assert.equal(result.pods[0].members.length, 4);
-    assert.equal(result.pods[0].pass, config.passes[0].name);
+    expect(result.pods).toHaveLength(1);
+    expect(result.pods[0].members).toHaveLength(4);
+    expect(result.pods[0].pass).toBe(config.passes[0].name);
   });
 
   it('never places a user with someone outside their open-to set, in either direction', () => {
@@ -55,22 +54,22 @@ describe('match', () => {
       entrant({ gender: 'man' }),
     ];
     const pod = podOf(match(entrants, config), 'w');
-    assert.ok(pod);
-    assert.ok(pod.members.every((m) => m.gender === 'woman'));
+    expect(pod).toBeDefined();
+    expect(pod?.members.every((m) => m.gender === 'woman')).toBe(true);
   });
 
   it('never pods excluded pairs', () => {
     const a = entrant({ id: 'a', excluded: ['b'] });
     const b = entrant({ id: 'b' });
     const result = match([a, b, entrant(), entrant(), entrant(), entrant()], config);
-    assert.notEqual(podOf(result, 'a'), podOf(result, 'b'));
+    expect(podOf(result, 'a')).not.toBe(podOf(result, 'b'));
   });
 
   it('keeps every pod within the age gap of its youngest member', () => {
     const entrants = [20, 21, 22, 23, 24, 25, 26, 27].map((age) => entrant({ age }));
     for (const pod of match(entrants, config).pods) {
       const ages = pod.members.map((m) => m.age);
-      assert.ok(Math.max(...ages) - Math.min(...ages) <= 4);
+      expect(Math.max(...ages) - Math.min(...ages)).toBeLessThanOrEqual(4);
     }
   });
 
@@ -79,7 +78,7 @@ describe('match', () => {
       ...Array.from({ length: 7 }, () => entrant()),
       ...Array.from({ length: 3 }, () => entrant({ gender: 'man' })),
     ];
-    for (const pod of match(entrants, config).pods) assert.ok(isBalanced(pod.members));
+    for (const pod of match(entrants, config).pods) expect(isBalanced(pod.members)).toBe(true);
   });
 
   it('keeps outgoing and warm-up members apart in interest passes', () => {
@@ -88,23 +87,23 @@ describe('match', () => {
       ...Array.from({ length: 3 }, () => entrant({ energy: 'warm_up' })),
     ];
     const result = match(entrants, config);
-    assert.equal(result.pods.length, 2);
+    expect(result.pods).toHaveLength(2);
     for (const pod of result.pods) {
-      assert.equal(new Set(pod.members.map((m) => m.energy)).size, 1);
+      expect(new Set(pod.members.map((m) => m.energy)).size).toBe(1);
     }
   });
 
   it('leaves users unmatched rather than placing them far away', () => {
     const tacoma = entrant({ id: 't', lat: 47.25, lng: -122.44 });
     const result = match([tacoma, entrant(), entrant(), entrant()], config);
-    assert.ok(result.unmatched.some((u) => u.id === 't'));
+    expect(result.unmatched.some((u) => u.id === 't')).toBe(true);
   });
 
   it('falls back to a shared category in the last pass', () => {
     const entrants = ['hiking', 'camping', 'kayaking'].map((i) => entrant({ interests: [i] }));
     for (const e of entrants) (e.categories as Set<string>).add('outdoors');
     const result = match(entrants, config);
-    assert.equal(result.pods.length, 1);
-    assert.deepEqual(result.pods[0].commonCategories, ['outdoors']);
+    expect(result.pods).toHaveLength(1);
+    expect(result.pods[0].commonCategories).toEqual(['outdoors']);
   });
 });

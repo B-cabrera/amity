@@ -1,5 +1,4 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, it } from 'vitest';
 import { agePhrase, placePhrase, podHeadline } from './headline.ts';
 import type { Entrant, Pod } from './types.ts';
 
@@ -29,43 +28,40 @@ const pod = (overrides: Partial<Pod>): Pod => ({
 
 describe('agePhrase', () => {
   it('names the third of the decade when everyone shares it', () => {
-    assert.equal(agePhrase([27, 28, 29]), 'your late 20s');
-    assert.equal(agePhrase([31, 32]), 'your early 30s');
+    expect(agePhrase([27, 28, 29])).toBe('your late 20s');
+    expect(agePhrase([31, 32])).toBe('your early 30s');
   });
   it('falls back to the decade, then to a range', () => {
-    assert.equal(agePhrase([22, 28]), 'your 20s');
-    assert.equal(agePhrase([28, 32]), '28–32');
+    expect(agePhrase([22, 28])).toBe('your 20s');
+    expect(agePhrase([28, 32])).toBe('28–32');
   });
 });
 
 describe('placePhrase', () => {
   it('uses in / around / city depending on agreement', () => {
-    assert.equal(placePhrase(['Ballard', 'Ballard'], 'Seattle'), 'in Ballard');
-    assert.equal(placePhrase(['Ballard', 'Ballard', 'Fremont'], 'Seattle'), 'around Ballard');
-    assert.equal(placePhrase(['Ballard', 'Fremont', 'Queen Anne'], 'Seattle'), 'around Seattle');
+    expect(placePhrase(['Ballard', 'Ballard'], 'Seattle')).toBe('in Ballard');
+    expect(placePhrase(['Ballard', 'Ballard', 'Fremont'], 'Seattle')).toBe('around Ballard');
+    expect(placePhrase(['Ballard', 'Fremont', 'Queen Anne'], 'Seattle')).toBe('around Seattle');
   });
 });
 
 describe('podHeadline', () => {
   it('prefers shared interests, then category, then age and place', () => {
-    assert.equal(
-      podHeadline(pod({ commonInterests: ['hiking', 'coffee'] }), names),
+    expect(podHeadline(pod({ commonInterests: ['hiking', 'coffee'] }), names)).toBe(
       'You all like Hiking and Coffee!',
     );
-    assert.equal(
-      podHeadline(pod({ commonCategories: ['outdoors'] }), names),
+    expect(podHeadline(pod({ commonCategories: ['outdoors'] }), names)).toBe(
       "You're all into Outdoors!",
     );
-    assert.equal(
-      podHeadline(pod({ commonTraits: ['night-owl', 'planner'] }), names),
+    expect(podHeadline(pod({ commonTraits: ['night-owl', 'planner'] }), names)).toBe(
       "You're all night owls and planners.",
     );
-    assert.equal(podHeadline(pod({}), names), "You're all in your late 20s, in Ballard.");
+    expect(podHeadline(pod({}), names)).toBe("You're all in your late 20s, in Ballard.");
   });
   it('reads naturally with an age range', () => {
     const p = pod({
       members: [member(28, 'Ballard'), member(31, 'Fremont'), member(32, 'Queen Anne')],
     });
-    assert.equal(podHeadline(p, names), "You're all 28–32, around Seattle.");
+    expect(podHeadline(p, names)).toBe("You're all 28–32, around Seattle.");
   });
 });
