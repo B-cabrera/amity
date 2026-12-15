@@ -8,6 +8,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "simulate": "tsx scripts/simulate.ts",
+    "smoke": "tsx scripts/smoke.ts",
     "test": "vitest run",
     "typecheck": "tsc",
     "test:watch": "vitest"
