@@ -5,7 +5,7 @@ config({ path: new URL('../.env', import.meta.url), quiet: true });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(8080),
+  PORT: z.coerce.number().int().positive().default(8090),
   DATABASE_URL: z.url(),
   SUPABASE_URL: z.url(),
   SUPABASE_PUBLISHABLE_KEY: z

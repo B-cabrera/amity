@@ -3,6 +3,8 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@amity/validation": "workspace:*",
+    "@rn-primitives/avatar": "^1.5.2",
+    "@rn-primitives/label": "^1.5.2",
     "@rn-primitives/portal": "^1.5.3",
     "@rn-primitives/slot": "^1.5.2",
     "@tanstack/react-query": "^5.108.7",
@@ -37,8 +39,8 @@
     "vitest": "^5.1.2"
   },
   "scripts": {
-    "start": "expo start",
-    "ios": "expo start --ios",
+    "start": "expo start --port 8082",
+    "ios": "expo start --port 8082 --ios",
     "run:ios": "expo run:ios",
     "typecheck": "pnpm typegen && tsc --noEmit",
     "doctor": "expo-doctor",
