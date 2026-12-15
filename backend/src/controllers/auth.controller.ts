@@ -1,17 +1,12 @@
-import { RequestHandler } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import type { AuthError } from '@supabase/supabase-js';
-import type {
-  RefreshSessionRequest,
-  RequestOtpRequest,
-  SessionResponse,
-  VerifyOtpRequest,
-} from '@amity/validation';
+import type { api, SessionResponse } from '@amity/validation';
 import { createAuthClient } from '../db/supabase.ts';
 import { getAuth } from '../middlewares/auth.guard.ts';
 import { AmityError } from '../util/AmityError.ts';
 import { AuthErrorKind, classifyAuthError } from '../util/authErrors.ts';
 import { getLogger } from '../logger.ts';
+import type { Handler } from '../routes/endpoint.ts';
 
 const LOGGER = getLogger('auth.controller.ts');
 
@@ -39,8 +34,8 @@ const toSession = (data: {
     : null;
 
 // Signup and login are the same request, so the response never reveals whether a number has an account.
-export const requestOtp: RequestHandler = async (req, res) => {
-  const { phoneNumber } = req.body as RequestOtpRequest;
+export const requestOtp: Handler<typeof api.auth.requestOtp> = async (req, res) => {
+  const { phoneNumber } = req.body;
 
   const { error } = await createAuthClient().auth.signInWithOtp({ phone: phoneNumber });
 
@@ -52,8 +47,8 @@ export const requestOtp: RequestHandler = async (req, res) => {
   res.status(StatusCodes.NO_CONTENT).end();
 };
 
-export const verifyOtp: RequestHandler = async (req, res) => {
-  const { phoneNumber, code } = req.body as VerifyOtpRequest;
+export const verifyOtp: Handler<typeof api.auth.verifyOtp> = async (req, res) => {
+  const { phoneNumber, code } = req.body;
   const invalidCode = () =>
     new AmityError(StatusCodes.UNAUTHORIZED, 'That code is invalid or has expired.');
 
@@ -81,8 +76,8 @@ export const verifyOtp: RequestHandler = async (req, res) => {
 };
 
 // 401 tells the app the session is over and to sign out; any other error keeps its tokens for a retry.
-export const refreshSession: RequestHandler = async (req, res) => {
-  const { refreshToken } = req.body as RefreshSessionRequest;
+export const refreshSession: Handler<typeof api.auth.refreshSession> = async (req, res) => {
+  const { refreshToken } = req.body;
   const sessionOver = () =>
     new AmityError(StatusCodes.UNAUTHORIZED, 'Session expired. Please log in again.');
 
@@ -107,7 +102,7 @@ export const refreshSession: RequestHandler = async (req, res) => {
   res.status(StatusCodes.OK).json(session);
 };
 
-export const logOut: RequestHandler = async (req, res) => {
+export const logOut: Handler<typeof api.auth.logOut> = async (req, res) => {
   const { accessToken } = getAuth(res);
   const { error } = await createAuthClient().auth.admin.signOut(accessToken, 'local');
 

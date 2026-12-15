@@ -1,6 +1,6 @@
 import express from 'express';
-import { authRouter } from './routes/auth.router.ts';
-import { meRouter } from './routes/me.router.ts';
+import { API_PREFIX } from '@amity/validation';
+import { createApiRouter } from './routes/api.router.ts';
 import { handleErrors, notFound } from './middlewares/errors.ts';
 
 export function createApp() {
@@ -13,10 +13,7 @@ export function createApp() {
     res.json({ ok: true });
   });
 
-  const api = express.Router();
-  api.use('/auth', authRouter);
-  api.use('/me', meRouter);
-  app.use('/api', api);
+  app.use(API_PREFIX, createApiRouter());
 
   app.use(notFound);
   app.use(handleErrors);
