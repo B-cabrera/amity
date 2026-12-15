@@ -1,13 +1,16 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
+
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
 
 export default function Home() {
   return (
-    <View style={styles.container}>
-      <Text>Amity</Text>
+    <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
+      <Text variant="h1">Amity</Text>
+      <Text className="text-muted-foreground">Find your people.</Text>
+      <Button>
+        <Text>Get started</Text>
+      </Button>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-});

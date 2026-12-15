@@ -1,0 +1,73 @@
+import { DarkTheme, DefaultTheme, type Theme } from 'expo-router';
+
+export const THEME = {
+  light: {
+    background: 'hsl(0 0% 100%)',
+    foreground: 'hsl(240 10% 4%)',
+    card: 'hsl(0 0% 100%)',
+    cardForeground: 'hsl(240 10% 4%)',
+    popover: 'hsl(0 0% 100%)',
+    popoverForeground: 'hsl(240 10% 4%)',
+    primary: 'hsl(211 86% 53%)',
+    primaryForeground: 'hsl(0 0% 100%)',
+    secondary: 'hsl(240 5% 96%)',
+    secondaryForeground: 'hsl(240 6% 10%)',
+    muted: 'hsl(240 5% 96%)',
+    mutedForeground: 'hsl(240 4% 46%)',
+    accent: 'hsl(240 5% 96%)',
+    accentForeground: 'hsl(240 6% 10%)',
+    destructive: 'hsl(0 84% 60%)',
+    destructiveForeground: 'hsl(0 0% 100%)',
+    border: 'hsl(240 6% 90%)',
+    input: 'hsl(240 6% 90%)',
+    ring: 'hsl(211 86% 53%)',
+    radius: '0.75rem',
+  },
+  dark: {
+    background: 'hsl(240 10% 4%)',
+    foreground: 'hsl(0 0% 98%)',
+    card: 'hsl(240 10% 4%)',
+    cardForeground: 'hsl(0 0% 98%)',
+    popover: 'hsl(240 10% 4%)',
+    popoverForeground: 'hsl(0 0% 98%)',
+    primary: 'hsl(211 86% 58%)',
+    primaryForeground: 'hsl(0 0% 100%)',
+    secondary: 'hsl(240 4% 16%)',
+    secondaryForeground: 'hsl(0 0% 98%)',
+    muted: 'hsl(240 4% 16%)',
+    mutedForeground: 'hsl(240 5% 65%)',
+    accent: 'hsl(240 4% 16%)',
+    accentForeground: 'hsl(0 0% 98%)',
+    destructive: 'hsl(0 72% 51%)',
+    destructiveForeground: 'hsl(0 0% 100%)',
+    border: 'hsl(240 4% 16%)',
+    input: 'hsl(240 4% 16%)',
+    ring: 'hsl(211 86% 58%)',
+    radius: '0.75rem',
+  },
+};
+
+export const NAV_THEME: Record<'light' | 'dark', Theme> = {
+  light: {
+    ...DefaultTheme,
+    colors: {
+      background: THEME.light.background,
+      border: THEME.light.border,
+      card: THEME.light.card,
+      notification: THEME.light.destructive,
+      primary: THEME.light.primary,
+      text: THEME.light.foreground,
+    },
+  },
+  dark: {
+    ...DarkTheme,
+    colors: {
+      background: THEME.dark.background,
+      border: THEME.dark.border,
+      card: THEME.dark.card,
+      notification: THEME.dark.destructive,
+      primary: THEME.dark.primary,
+      text: THEME.dark.foreground,
+    },
+  },
+};
