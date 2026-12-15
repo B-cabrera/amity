@@ -10,10 +10,10 @@ const STATELESS_AUTH = {
 };
 
 export const createAuthClient = () =>
-  createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { auth: STATELESS_AUTH });
+  createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, { auth: STATELESS_AUTH });
 
 export const createUserClient = (verifiedAccessToken: string) =>
-  createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+  createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
     auth: STATELESS_AUTH,
     global: { headers: { Authorization: `Bearer ${verifiedAccessToken}` } },
   });

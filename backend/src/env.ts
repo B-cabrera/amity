@@ -8,7 +8,12 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8080),
   DATABASE_URL: z.url(),
   SUPABASE_URL: z.url(),
-  SUPABASE_ANON_KEY: z.string().min(1),
+  SUPABASE_PUBLISHABLE_KEY: z
+    .string()
+    .startsWith(
+      'sb_publishable_',
+      'must be a publishable key (sb_publishable_...), not a legacy anon key',
+    ),
 });
 
 const parsed = envSchema.safeParse(process.env);
