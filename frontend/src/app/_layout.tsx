@@ -6,15 +6,23 @@ import { Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'nativewind';
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
 
 import { queryClient } from '@/api/queryClient';
-import { AuthProvider, useAuth } from '@/auth/AuthProvider';
-import { useSessionRoute } from '@/auth/useSessionRoute';
-import { Button } from '@/components/ui/button';
-import { Text } from '@/components/ui/text';
+import { AuthProvider } from '@/auth/AuthProvider';
+import { useSessionRoute, type SessionRoute } from '@/auth/useSessionRoute';
 import { NAV_THEME } from '@/lib/theme';
+
+export const unstable_settings = { anchor: 'index' };
+
+// a blocked screen is replaced in the same navigation; a <Redirect> rendered during it gets dropped
+const REDIRECT_TO: Record<SessionRoute, string> = {
+  loading: 'index',
+  error: 'index',
+  public: '(public)',
+  onboarding: '(onboarding)',
+  app: '(app)',
+};
 
 SplashScreen.preventAutoHideAsync();
 
@@ -36,45 +44,30 @@ export default function RootLayout() {
 }
 
 function RootNavigator() {
-  const { route, profile } = useSessionRoute();
+  const { route } = useSessionRoute();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (route !== 'loading') SplashScreen.hideAsync();
-  }, [route]);
+    if (route === 'loading' || ready) return;
+    setReady(true);
+    SplashScreen.hideAsync();
+  }, [route, ready]);
 
-  if (route === 'loading') return null;
-  if (route === 'error')
-    return <ProfileLoadError message={profile.error?.message} onRetry={() => profile.refetch()} />;
+  // only the first load waits behind the splash; later loads keep the navigator mounted and show in index
+  if (!ready) return null;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
-      <Stack.Protected guard={route === 'public'}>
+      <Stack.Protected guard={route === 'public'} redirectTo={REDIRECT_TO[route]}>
         <Stack.Screen name="(public)" />
       </Stack.Protected>
-      <Stack.Protected guard={route === 'onboarding'}>
+      <Stack.Protected guard={route === 'onboarding'} redirectTo={REDIRECT_TO[route]}>
         <Stack.Screen name="(onboarding)" />
       </Stack.Protected>
-      <Stack.Protected guard={route === 'app'}>
+      <Stack.Protected guard={route === 'app'} redirectTo={REDIRECT_TO[route]}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
     </Stack>
-  );
-}
-
-function ProfileLoadError({ message, onRetry }: { message?: string; onRetry: () => void }) {
-  const { signOut } = useAuth();
-
-  return (
-    <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-      <Text variant="h3">Couldn't load your profile</Text>
-      {message ? <Text className="text-center text-muted-foreground">{message}</Text> : null}
-      <Button onPress={onRetry}>
-        <Text>Try again</Text>
-      </Button>
-      <Button variant="ghost" onPress={signOut}>
-        <Text>Log out</Text>
-      </Button>
-    </View>
   );
 }
