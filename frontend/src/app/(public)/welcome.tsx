@@ -1,12 +1,22 @@
+import { router } from 'expo-router';
 import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 
 export default function Welcome() {
   return (
-    <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-      <Text variant="h1">Amity</Text>
-      <Text className="text-muted-foreground">Find your people.</Text>
-    </View>
+    <SafeAreaView className="flex-1 bg-background">
+      <View className="flex-1 p-6">
+        <View className="flex-1 items-center justify-center gap-4">
+          <Text variant="h1">Amity</Text>
+          <Text className="text-muted-foreground">Find your people.</Text>
+        </View>
+        <Button size="lg" onPress={() => router.push('/phone')}>
+          <Text>Get started</Text>
+        </Button>
+      </View>
+    </SafeAreaView>
   );
 }
