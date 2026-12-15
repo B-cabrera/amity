@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { CODE_LENGTH, sanitizeCode } from '@/features/auth/code';
-import { RESEND_COOLDOWN_MS } from '@/features/auth/cooldown';
+import { resendAvailableAt } from '@/features/auth/cooldown';
 import { ErrorMessage } from '@/features/auth/ErrorMessage';
 import { describeError } from '@/features/auth/describeError';
 import { formatUsPhoneInput } from '@/features/auth/phone';
@@ -34,7 +34,7 @@ function CodeForm({ phoneNumber }: { phoneNumber: string }) {
   const [validationError, setValidationError] = useState<string | null>(null);
   const verifyOtp = useVerifyOtp();
   const resendOtp = useRequestOtp();
-  const cooldown = useCooldown(RESEND_COOLDOWN_MS);
+  const cooldown = useCooldown(resendAvailableAt(phoneNumber));
 
   // stays busy after success until the root layout swaps this screen out
   const verifying = verifyOtp.isPending || verifyOtp.isSuccess;
@@ -68,7 +68,9 @@ function CodeForm({ phoneNumber }: { phoneNumber: string }) {
     setCode('');
     setValidationError(null);
     verifyOtp.reset();
-    resendOtp.mutate(phoneNumber, { onSuccess: cooldown.restart });
+    resendOtp.mutate(phoneNumber, {
+      onSuccess: () => cooldown.restart(resendAvailableAt(phoneNumber)),
+    });
   };
 
   return (

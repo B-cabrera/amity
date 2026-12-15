@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 
 import { secondsUntil } from './cooldown';
 
-/** Counts down from the moment it mounts, and again after each `restart()`. */
-export function useCooldown(durationMs: number) {
-  const [{ deadline, now }, setClock] = useState(() => startClock(durationMs));
+/** Counts down to `deadline`, and to a new one after each `restart(deadline)`. */
+export function useCooldown(initialDeadline: number) {
+  const [{ deadline, now }, setClock] = useState(() => ({
+    deadline: initialDeadline,
+    now: Date.now(),
+  }));
   const secondsLeft = secondsUntil(deadline, now);
   const running = secondsLeft > 0;
 
@@ -15,10 +18,8 @@ export function useCooldown(durationMs: number) {
     return () => clearInterval(timer);
   }, [running]);
 
-  return { secondsLeft, restart: () => setClock(startClock(durationMs)) };
-}
-
-function startClock(durationMs: number) {
-  const now = Date.now();
-  return { now, deadline: now + durationMs };
+  return {
+    secondsLeft,
+    restart: (nextDeadline: number) => setClock({ deadline: nextDeadline, now: Date.now() }),
+  };
 }

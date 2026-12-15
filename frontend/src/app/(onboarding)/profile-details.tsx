@@ -1,7 +1,7 @@
 import { BIO_MAX, FIRST_NAME_MAX } from '@amity/validation';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { View, type TextInput, type TextInputInstance } from 'react-native';
+import { View, type TextInputInstance } from 'react-native';
 
 import { ApiError } from '@/api/ApiError';
 import { useCompleteProfileMutation, useProfileQuery } from '@/api/profile';
@@ -17,7 +17,7 @@ import { validateProfileDetails } from '@/features/profile/profileDetails';
 export default function ProfileDetails() {
   const { data: profile } = useProfileQuery();
   const complete = useCompleteProfileMutation();
-  const bioRef = useRef<TextInputInstance | null>(null);
+  const bioRef = useRef<TextInputInstance>(null);
 
   const [firstName, setFirstName] = useState(profile?.firstName ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
@@ -108,10 +108,7 @@ export default function ProfileDetails() {
           </Text>
         </View>
         <Textarea
-          // Textarea's ref type also names the TextInput component itself, so narrow to the instance
-          ref={(input: TextInputInstance | TextInput | null) => {
-            bioRef.current = input && 'focus' in input ? input : null;
-          }}
+          ref={bioRef}
           value={bio}
           onChangeText={setBio}
           maxLength={BIO_MAX}

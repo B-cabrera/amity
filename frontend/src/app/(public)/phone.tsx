@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { ErrorMessage } from '@/features/auth/ErrorMessage';
+import { wasCodeSentRecently } from '@/features/auth/cooldown';
 import { describeError } from '@/features/auth/describeError';
 import { formatUsPhoneInput } from '@/features/auth/phone';
 import { SubmitButton } from '@/features/auth/SubmitButton';
@@ -32,9 +33,10 @@ export default function Phone() {
     if (!parsed.success) return setValidationError(parsed.error.issues[0].message);
 
     const { phoneNumber } = parsed.data;
-    requestOtp.mutate(phoneNumber, {
-      onSuccess: () => router.push({ pathname: '/verify', params: { phoneNumber } }),
-    });
+    const enterCode = () => router.push({ pathname: '/verify', params: { phoneNumber } });
+
+    if (wasCodeSentRecently(phoneNumber)) return enterCode();
+    requestOtp.mutate(phoneNumber, { onSuccess: enterCode });
   };
 
   return (
