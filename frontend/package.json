@@ -49,8 +49,7 @@
     "doctor": "expo-doctor",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typegen": "node scripts/typegen.mjs",
-    "lint": "expo lint"
+    "typegen": "node scripts/typegen.mjs"
   },
   "private": true
 }

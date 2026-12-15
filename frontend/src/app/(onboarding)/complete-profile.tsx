@@ -2,12 +2,13 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
-import { useProfileQuery, useUploadAvatarMutation } from '@/api/profile';
+import { useProfileQuery } from '@/api/profile';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { FormMessage, OnboardingScreen } from '@/features/profile/OnboardingScreen';
 import { pickAvatar, type AvatarSource } from '@/features/profile/pickAvatar';
+import { useUploadAvatarMutation } from '@/features/profile/useUploadAvatarMutation';
 
 export default function AddPhoto() {
   const { data: profile } = useProfileQuery();
