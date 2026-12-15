@@ -1,16 +1,17 @@
-import { View } from 'react-native';
+import { Redirect } from 'expo-router';
 
-import { Button } from '@/components/ui/button';
-import { Text } from '@/components/ui/text';
+import { useSessionRoute } from '@/auth/useSessionRoute';
 
-export default function Home() {
-  return (
-    <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-      <Text variant="h1">Amity</Text>
-      <Text className="text-muted-foreground">Find your people.</Text>
-      <Button>
-        <Text>Get started</Text>
-      </Button>
-    </View>
-  );
+const HOME = {
+  public: '/welcome',
+  onboarding: '/complete-profile',
+  app: '/home',
+} as const;
+
+export default function Index() {
+  const { route } = useSessionRoute();
+
+  if (route === 'loading' || route === 'error') return null;
+
+  return <Redirect href={HOME[route]} />;
 }

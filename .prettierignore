@@ -1,3 +1,5 @@
 pnpm-lock.yaml
 docs/
 frontend/assets
+frontend/.expo
+frontend/expo-env.d.ts
