@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
-import { AuthScreen } from '@/features/auth/AuthScreen';
-import { ErrorMessage } from '@/features/auth/ErrorMessage';
+import { FormScreen } from '@/components/FormScreen';
+import { FormMessage } from '@/components/FormMessage';
 import { wasCodeSentRecently } from '@/features/auth/cooldown';
 import { describeError } from '@/features/auth/describeError';
 import { formatUsPhoneInput } from '@/features/auth/phone';
@@ -40,7 +40,7 @@ export default function Phone() {
   };
 
   return (
-    <AuthScreen
+    <FormScreen
       title="What's your number?"
       description="We'll text you a code to sign up or log in. Message and data rates may apply."
     >
@@ -58,12 +58,12 @@ export default function Phone() {
           textContentType="telephoneNumber"
           autoFocus
         />
-        <ErrorMessage message={validationError ?? describeError(requestOtp.error)} />
+        <FormMessage message={validationError ?? describeError(requestOtp.error)} />
       </View>
       <SubmitButton label="Continue" loading={requestOtp.isPending} onPress={submit} />
       <Button variant="ghost" onPress={() => router.dismissTo('/welcome')}>
         <Text>Back</Text>
       </Button>
-    </AuthScreen>
+    </FormScreen>
   );
 }

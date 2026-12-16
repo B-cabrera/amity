@@ -10,9 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { Textarea } from '@/components/ui/textarea';
-import { FormMessage, OnboardingScreen } from '@/features/profile/OnboardingScreen';
+import { FormMessage } from '@/components/FormMessage';
+import { OnboardingScreen } from '@/features/profile/OnboardingScreen';
 import { ProfilePhoto } from '@/features/profile/ProfilePhoto';
 import { validateProfileDetails } from '@/features/profile/profileDetails';
+import { cn } from '@/lib/utils';
 
 export default function ProfileDetails() {
   const { data: profile } = useProfileQuery();
@@ -115,7 +117,7 @@ export default function ProfileDetails() {
           accessibilityLabel="Bio, optional"
           aria-labelledby="bio-label"
           aria-invalid={Boolean(errors.bio)}
-          className={errors.bio ? 'border-destructive' : undefined}
+          className={cn('min-h-28', errors.bio && 'border-destructive')}
         />
         <FormMessage message={errors.bio} />
       </View>

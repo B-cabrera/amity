@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
-import { AuthScreen } from '@/features/auth/AuthScreen';
+import { FormScreen } from '@/components/FormScreen';
 import { CODE_LENGTH, sanitizeCode } from '@/features/auth/code';
 import { resendAvailableAt } from '@/features/auth/cooldown';
-import { ErrorMessage } from '@/features/auth/ErrorMessage';
+import { FormMessage } from '@/components/FormMessage';
 import { describeError } from '@/features/auth/describeError';
 import { formatUsPhoneInput } from '@/features/auth/phone';
 import { SubmitButton } from '@/features/auth/SubmitButton';
@@ -74,7 +74,7 @@ function CodeForm({ phoneNumber }: { phoneNumber: string }) {
   };
 
   return (
-    <AuthScreen
+    <FormScreen
       title="Enter your code"
       description={`We texted a 6-digit code to ${formatUsPhoneInput(phoneNumber)}.`}
     >
@@ -90,7 +90,7 @@ function CodeForm({ phoneNumber }: { phoneNumber: string }) {
           textContentType="oneTimeCode"
           autoFocus
         />
-        <ErrorMessage
+        <FormMessage
           message={validationError ?? describeError(verifyOtp.error ?? resendOtp.error)}
         />
         {resendOtp.isSuccess ? (
@@ -112,6 +112,6 @@ function CodeForm({ phoneNumber }: { phoneNumber: string }) {
       <Button variant="ghost" onPress={() => router.dismissTo('/phone')} disabled={verifying}>
         <Text>Change number</Text>
       </Button>
-    </AuthScreen>
+    </FormScreen>
   );
 }
