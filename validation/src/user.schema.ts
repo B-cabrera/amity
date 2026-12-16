@@ -34,11 +34,22 @@ export const editProfileSchema = z
   });
 export type EditProfileRequest = z.input<typeof editProfileSchema>;
 
+export const setAvatarSchema = z.object({
+  path: z.string({ error: 'Photo path is required.' }).min(1, 'Photo path is required.'),
+});
+export type SetAvatarRequest = z.input<typeof setAvatarSchema>;
+
+export type Avatar = {
+  url: string;
+  /** Changes only when the photo does, unlike the signed URL; use it as the image cache key. */
+  cacheKey: string;
+};
+
 export type ProfileResponse = {
   id: string;
   firstName: string | null;
   bio: string | null;
-  avatarUrl: string | null;
+  avatar: Avatar | null;
   profileComplete: boolean;
 };
 

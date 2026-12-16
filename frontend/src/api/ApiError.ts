@@ -1,4 +1,4 @@
-import type { ErrorResponse } from '@amity/validation';
+import type { ErrorCode, ErrorResponse } from '@amity/validation';
 
 export const NETWORK_ERROR_STATUS = 0;
 export const SESSION_EXPIRED_MESSAGE = 'Your session expired. Please log in again.';
@@ -8,6 +8,7 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly validationErrors: string[] = [],
+    readonly code?: ErrorCode,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -32,7 +33,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
   const body = await readJsonOrNull(response);
 
   if (isErrorResponse(body)) {
-    return new ApiError(response.status, body.message, body.validationErrors);
+    return new ApiError(response.status, body.message, body.validationErrors, body.code);
   }
 
   return new ApiError(

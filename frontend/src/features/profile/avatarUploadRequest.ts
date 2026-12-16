@@ -3,6 +3,7 @@ export const AVATAR_MIME_TYPE = 'image/jpeg';
 /**
  * Same request supabase-js `uploadToSignedUrl` sends for a raw (non-Blob) body: the file bytes are
  * PUT to the signed URL, whose `token` query param authorizes the write, so no apikey is needed.
+ * Every upload gets a fresh path, so it never overwrites.
  */
 export function buildAvatarUploadRequest(signedUrl: string) {
   return {
@@ -11,7 +12,6 @@ export function buildAvatarUploadRequest(signedUrl: string) {
     headers: {
       'content-type': AVATAR_MIME_TYPE,
       'cache-control': 'max-age=3600',
-      'x-upsert': 'true',
     },
   } as const;
 }

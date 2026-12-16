@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { refreshSessionSchema, requestOtpSchema, verifyOtpSchema } from './auth.schema.ts';
 import type { SessionResponse } from './auth.schema.ts';
-import { completeProfileSchema, editProfileSchema } from './user.schema.ts';
+import { completeProfileSchema, editProfileSchema, setAvatarSchema } from './user.schema.ts';
 import type { ProfileResponse, UploadUrlResponse } from './user.schema.ts';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -80,6 +80,12 @@ export const api = {
     getAvatarUploadUrl: endpoint<UploadUrlResponse>()({
       method: 'GET',
       path: '/me/avatar/upload-url',
+      protected: true,
+    }),
+    setAvatar: endpoint<ProfileResponse>()({
+      method: 'PUT',
+      path: '/me/avatar',
+      body: setAvatarSchema,
       protected: true,
     }),
   },

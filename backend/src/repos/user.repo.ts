@@ -1,17 +1,27 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { StatusCodes } from 'http-status-codes';
-import type {
-  CompleteProfileRequest,
-  EditProfileRequest,
-  ProfileResponse,
-  UploadUrlResponse,
+import {
+  ErrorCode,
+  type CompleteProfileRequest,
+  type EditProfileRequest,
+  type ProfileResponse,
+  type SetAvatarRequest,
+  type UploadUrlResponse,
 } from '@amity/validation';
 import { admin, dbAs } from '../db/index.ts';
 import { users } from '../db/schema.ts';
 import { createUserClient } from '../db/supabase.ts';
 import type { AuthLocals } from '../middlewares/auth.guard.ts';
 import { AmityError } from '../util/AmityError.ts';
-import { avatarPath, MEDIA_BUCKET, SIGNED_URL_TTL_SECONDS } from '../util/storage.ts';
+import { getLogger } from '../logger.ts';
+import {
+  isOwnAvatarPath,
+  MEDIA_BUCKET,
+  newAvatarPath,
+  SIGNED_URL_TTL_SECONDS,
+} from '../util/storage.ts';
+
+const LOGGER = getLogger('user.repo.ts');
 
 const NO_USER = () => new AmityError(StatusCodes.NOT_FOUND, 'User does not exist.');
 
@@ -22,6 +32,7 @@ export async function getProfile(auth: AuthLocals): Promise<ProfileResponse> {
         id: users.id,
         firstName: users.firstName,
         bio: users.bio,
+        avatarPath: users.avatarPath,
         profileCompletedAt: users.profileCompletedAt,
       })
       .from(users)
@@ -34,30 +45,41 @@ export async function getProfile(auth: AuthLocals): Promise<ProfileResponse> {
     id: row.id,
     firstName: row.firstName,
     bio: row.bio,
-    avatarUrl: await signedAvatarUrl(auth),
+    avatar: row.avatarPath
+      ? { url: await signAvatarUrl(auth, row.avatarPath), cacheKey: row.avatarPath }
+      : null,
     profileComplete: row.profileCompletedAt !== null,
   };
 }
 
 export async function completeProfile(auth: AuthLocals, values: CompleteProfileRequest) {
-  if (!(await hasAvatar(auth))) {
-    throw new AmityError(StatusCodes.BAD_REQUEST, 'Add a profile photo first.');
-  }
-
   const completed = await admin
     .update(users)
     .set({ firstName: values.firstName, bio: values.bio || null, profileCompletedAt: new Date() })
-    .where(and(eq(users.id, auth.user.id), isNull(users.profileCompletedAt)))
+    .where(
+      and(
+        eq(users.id, auth.user.id),
+        isNull(users.profileCompletedAt),
+        isNotNull(users.avatarPath),
+      ),
+    )
     .returning({ id: users.id });
 
   if (completed.length === 0) {
     const [existing] = await admin
-      .select({ id: users.id })
+      .select({ profileCompletedAt: users.profileCompletedAt })
       .from(users)
       .where(eq(users.id, auth.user.id));
 
     if (!existing) throw NO_USER();
-    throw new AmityError(StatusCodes.CONFLICT, 'Profile has already been completed.');
+    if (existing.profileCompletedAt) {
+      throw new AmityError(StatusCodes.CONFLICT, 'Profile has already been completed.');
+    }
+    throw new AmityError(
+      StatusCodes.BAD_REQUEST,
+      'Add a profile photo first.',
+      ErrorCode.AvatarRequired,
+    );
   }
 
   return getProfile(auth);
@@ -81,27 +103,50 @@ export async function editProfile(auth: AuthLocals, values: EditProfileRequest) 
 export async function getAvatarUploadUrl(auth: AuthLocals): Promise<UploadUrlResponse> {
   const { data, error } = await createUserClient(auth.accessToken)
     .storage.from(MEDIA_BUCKET)
-    .createSignedUploadUrl(avatarPath(auth.user.id), { upsert: true });
+    .createSignedUploadUrl(newAvatarPath(auth.user.id));
 
   if (error) throw new Error(`Could not create avatar upload URL: ${error.message}`);
 
   return data;
 }
 
-async function hasAvatar(auth: AuthLocals) {
-  const { data } = await createUserClient(auth.accessToken)
-    .storage.from(MEDIA_BUCKET)
-    .exists(avatarPath(auth.user.id));
+export async function setAvatar(auth: AuthLocals, { path }: SetAvatarRequest) {
+  if (!isOwnAvatarPath(auth.user.id, path)) {
+    throw new AmityError(
+      StatusCodes.BAD_REQUEST,
+      'That photo upload is invalid. Please try again.',
+    );
+  }
 
-  return data === true;
+  const bucket = createUserClient(auth.accessToken).storage.from(MEDIA_BUCKET);
+  const { data: uploaded } = await bucket.exists(path);
+  if (uploaded !== true) {
+    throw new AmityError(
+      StatusCodes.BAD_REQUEST,
+      "We couldn't find your photo. Please upload it again.",
+    );
+  }
+
+  const [previous] = await admin
+    .select({ avatarPath: users.avatarPath })
+    .from(users)
+    .where(eq(users.id, auth.user.id));
+  if (!previous) throw NO_USER();
+
+  await admin.update(users).set({ avatarPath: path }).where(eq(users.id, auth.user.id));
+
+  if (previous.avatarPath && previous.avatarPath !== path) {
+    const { error } = await bucket.remove([previous.avatarPath]);
+    if (error) LOGGER.warn(`Could not delete replaced avatar: ${error.message}`);
+  }
+
+  return getProfile(auth);
 }
 
-async function signedAvatarUrl(auth: AuthLocals) {
-  if (!(await hasAvatar(auth))) return null;
-
+async function signAvatarUrl(auth: AuthLocals, path: string) {
   const { data, error } = await createUserClient(auth.accessToken)
     .storage.from(MEDIA_BUCKET)
-    .createSignedUrl(avatarPath(auth.user.id), SIGNED_URL_TTL_SECONDS);
+    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
   if (error) throw new Error(`Could not sign avatar URL: ${error.message}`);
 

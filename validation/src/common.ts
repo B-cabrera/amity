@@ -16,7 +16,14 @@ export const phoneNumberSchema = z
     return parsed.number;
   });
 
+export const ErrorCode = {
+  AvatarRequired: 'avatar_required',
+} as const;
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
 export type ErrorResponse = {
   message: string;
+  /** Set when the client has to react to this error, not just show the message. */
+  code?: ErrorCode;
   validationErrors?: string[];
 };

@@ -7,9 +7,12 @@ import { buildAvatarUploadRequest, uploadErrorMessage } from './avatarUploadRequ
 /** A fraction from 0 to 1. */
 export type UploadProgressHandler = (fraction: number) => void;
 
-/** Uploads a prepared JPEG straight to storage through a short-lived signed URL. */
+/**
+ * Uploads a prepared JPEG straight to storage through a short-lived signed URL, then makes it the
+ * profile photo. Resolves to the updated profile.
+ */
 export async function uploadAvatar(fileUri: string, onProgress?: UploadProgressHandler) {
-  const { signedUrl } = await call(api.me.getAvatarUploadUrl);
+  const { path, signedUrl } = await call(api.me.getAvatarUploadUrl);
   const { url, method, headers } = buildAvatarUploadRequest(signedUrl);
 
   let result;
@@ -30,4 +33,6 @@ export async function uploadAvatar(fileUri: string, onProgress?: UploadProgressH
   if (result.status < 200 || result.status >= 300) {
     throw new ApiError(result.status, uploadErrorMessage(result.status, result.body));
   }
+
+  return call(api.me.setAvatar, { path });
 }

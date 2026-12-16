@@ -2,17 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { buildAvatarUploadRequest, uploadErrorMessage } from './avatarUploadRequest';
 
 const SIGNED_URL =
-  'https://project.supabase.co/storage/v1/object/upload/sign/amity-media/user-1/avatar/current?token=abc';
+  'https://project.supabase.co/storage/v1/object/upload/sign/amity-media/user-1/avatar/0b6f8f3e-6d0a-4c62-9a57-2f1f4b8f2a10.jpg?token=abc';
 
 describe('buildAvatarUploadRequest', () => {
-  it('PUTs raw JPEG bytes to the signed URL with upsert, like supabase-js uploadToSignedUrl', () => {
+  it('PUTs raw JPEG bytes to the signed URL without overwriting, like supabase-js uploadToSignedUrl', () => {
     expect(buildAvatarUploadRequest(SIGNED_URL)).toEqual({
       url: SIGNED_URL,
       method: 'PUT',
       headers: {
         'content-type': 'image/jpeg',
         'cache-control': 'max-age=3600',
-        'x-upsert': 'true',
       },
     });
   });

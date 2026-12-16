@@ -10,7 +10,7 @@ const profile = (profileComplete: boolean): ProfileResponse => ({
   id: 'u1',
   firstName: profileComplete ? 'Sam' : null,
   bio: null,
-  avatarUrl: null,
+  avatar: null,
   profileComplete,
 });
 
