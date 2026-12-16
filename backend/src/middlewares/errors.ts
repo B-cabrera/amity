@@ -27,7 +27,7 @@ export const handleErrors: ErrorRequestHandler = (error, req, res, next) => {
   }
 
   if (error instanceof AmityError) {
-    const body: ErrorResponse = { message: error.message };
+    const body: ErrorResponse = { message: error.message, code: error.code };
     res.status(error.status).json(body);
     return;
   }
