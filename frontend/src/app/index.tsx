@@ -35,7 +35,7 @@ function ProfileLoadError({ message, onRetry }: { message?: string; onRetry: () 
 
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-      <Text variant="h3">Couldn't load your profile</Text>
+      <Text variant="h3">{"Couldn't load your profile"}</Text>
       {message ? <Text className="text-center text-muted-foreground">{message}</Text> : null}
       <Button onPress={onRetry}>
         <Text>Try again</Text>
