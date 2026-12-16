@@ -1,5 +1,7 @@
-export type Gender = 'woman' | 'man' | 'nonbinary';
-export type Energy = 'outgoing' | 'in_between' | 'warm_up';
+import type { EnergyLevel, Gender } from '@amity/validation';
+
+export type { Gender };
+export type Energy = EnergyLevel;
 
 export interface Entrant {
   id: string;
