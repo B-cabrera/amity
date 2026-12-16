@@ -1,6 +1,6 @@
 import { Text } from '@/components/ui/text';
 
-export function ErrorMessage({ message }: { message: string | null }) {
+export function FormMessage({ message }: { message?: string | null }) {
   if (!message) return null;
 
   return (
