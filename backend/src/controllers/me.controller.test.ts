@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { ErrorCode } from '@amity/validation';
 import { createApp } from '../app.ts';
 import * as userRepo from '../repos/user.repo.ts';
 import { AmityError } from '../util/AmityError.ts';
@@ -15,7 +16,7 @@ const profile = {
   id: 'caller',
   firstName: 'Sam',
   bio: null,
-  avatarUrl: null,
+  avatar: null,
   profileComplete: true,
 };
 
@@ -84,15 +85,46 @@ describe('/api/me', () => {
     expect(userRepo.getAvatarUploadUrl).toHaveBeenCalledWith(callerAuth);
   });
 
-  it('passes the repo’s errors through as JSON', async () => {
+  it('PUT /avatar saves only the validated path for the caller', async () => {
+    signedInAs('caller');
+    vi.mocked(userRepo.setAvatar).mockResolvedValue(profile);
+
+    const res = await asCaller(request(app).put('/api/me/avatar')).send({
+      path: 'caller/avatar/x.jpg',
+      userId: 'victim',
+    });
+
+    expect(res.status).toBe(200);
+    expect(userRepo.setAvatar).toHaveBeenCalledWith(callerAuth, { path: 'caller/avatar/x.jpg' });
+  });
+
+  it('PUT /avatar rejects a missing path before reaching the repo', async () => {
+    signedInAs('caller');
+
+    const res = await asCaller(request(app).put('/api/me/avatar')).send({});
+
+    expect(res.status).toBe(400);
+    expect(userRepo.setAvatar).not.toHaveBeenCalled();
+  });
+
+  it('passes the repo’s errors and codes through as JSON', async () => {
     signedInAs('caller');
     vi.mocked(userRepo.completeProfile).mockRejectedValue(
-      new AmityError(400, 'Add a profile photo first.'),
+      new AmityError(400, 'Add a profile photo first.', ErrorCode.AvatarRequired),
     );
 
     const res = await asCaller(request(app).put('/api/me/profile')).send({ firstName: 'Sam' });
 
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ message: 'Add a profile photo first.' });
+    expect(res.body).toEqual({ message: 'Add a profile photo first.', code: 'avatar_required' });
+  });
+
+  it('leaves the code out of errors that have none', async () => {
+    signedInAs('caller');
+    vi.mocked(userRepo.completeProfile).mockRejectedValue(new AmityError(409, 'Already done.'));
+
+    const res = await asCaller(request(app).put('/api/me/profile')).send({ firstName: 'Sam' });
+
+    expect(res.body).toEqual({ message: 'Already done.' });
   });
 });

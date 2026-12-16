@@ -17,7 +17,7 @@ type Route = (init: RequestInit & { url: string }) => Response | Promise<Respons
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const PROFILE = { id: 'u1', firstName: 'Sam', bio: null, avatarUrl: null, profileComplete: true };
+const PROFILE = { id: 'u1', firstName: 'Sam', bio: null, avatar: null, profileComplete: true };
 
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const requests = () =>
@@ -94,6 +94,14 @@ describe('call', () => {
       message: 'Invalid request.',
       validationErrors: ['Enter the 6-digit code.'],
     });
+  });
+
+  it("keeps the server's error code so screens can react to it", async () => {
+    serve(() => json(400, { message: 'Add a profile photo first.', code: 'avatar_required' }));
+
+    const error = await call(api.me.completeProfile, { firstName: 'Sam' }).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ status: 400, code: 'avatar_required', validationErrors: [] });
   });
 
   it('falls back to a generic message when the error body is not JSON', async () => {

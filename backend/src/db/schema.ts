@@ -13,6 +13,7 @@ export const users = pgTable(
     phone: varchar({ length: 16 }).notNull().unique(),
     firstName: varchar({ length: FIRST_NAME_MAX }),
     bio: varchar({ length: BIO_MAX }),
+    avatarPath: varchar({ length: 128 }),
     profileCompletedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

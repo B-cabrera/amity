@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
 import { useProfileQuery } from '@/api/profile';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
-import { FormMessage, OnboardingScreen } from '@/features/profile/OnboardingScreen';
+import { FormMessage } from '@/components/FormMessage';
+import { OnboardingScreen } from '@/features/profile/OnboardingScreen';
 import { pickAvatar, type AvatarSource } from '@/features/profile/pickAvatar';
+import { ProfilePhoto } from '@/features/profile/ProfilePhoto';
 import { useUploadAvatarMutation } from '@/features/profile/useUploadAvatarMutation';
 
 export default function AddPhoto() {
@@ -17,8 +18,13 @@ export default function AddPhoto() {
   const [cameraBlocked, setCameraBlocked] = useState(false);
   const upload = useUploadAvatarMutation({ onProgress: setProgress });
 
-  const previewUri = upload.variables?.uri ?? profile?.avatarUrl ?? undefined;
-  const canContinue = upload.isSuccess || (upload.isIdle && Boolean(profile?.avatarUrl));
+  const saved = profile?.avatar;
+  // a failed upload falls back to the photo already on the profile
+  const uploading = upload.isError ? undefined : upload.variables?.uri;
+  const preview = uploading
+    ? { uri: uploading }
+    : saved && { uri: saved.url, cacheKey: saved.cacheKey };
+  const canContinue = !upload.isPending && (upload.isSuccess || Boolean(saved));
 
   const choose = async (source: AvatarSource) => {
     setPickError(null);
@@ -65,15 +71,16 @@ export default function AddPhoto() {
           onPress={() => choose('library')}
           disabled={upload.isPending}
           role="button"
-          aria-label={previewUri ? 'Change profile photo' : 'Choose a profile photo'}
+          aria-label={preview ? 'Change profile photo' : 'Choose a profile photo'}
           className="rounded-full active:opacity-80"
         >
-          <Avatar alt="Your profile photo" className="size-40 border border-border">
-            {previewUri ? <AvatarImage source={{ uri: previewUri }} /> : null}
-            <AvatarFallback>
-              <Text className="text-muted-foreground">Add photo</Text>
-            </AvatarFallback>
-          </Avatar>
+          <ProfilePhoto
+            uri={preview?.uri}
+            cacheKey={preview?.cacheKey}
+            alt="Your profile photo"
+            className="size-40 border border-border"
+            fallback={<Text className="text-muted-foreground">Add photo</Text>}
+          />
           {upload.isPending ? (
             <View className="absolute inset-0 items-center justify-center rounded-full bg-black/40">
               <ActivityIndicator color="white" />

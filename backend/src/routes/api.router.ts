@@ -6,6 +6,7 @@ import {
   editMyProfile,
   getMyAvatarUploadUrl,
   getMyProfile,
+  setMyAvatar,
 } from '../controllers/me.controller.ts';
 import { mount } from './endpoint.ts';
 
@@ -21,6 +22,7 @@ export function createApiRouter() {
   mount(router, api.me.completeProfile, completeMyProfile);
   mount(router, api.me.editProfile, editMyProfile);
   mount(router, api.me.getAvatarUploadUrl, getMyAvatarUploadUrl);
+  mount(router, api.me.setAvatar, setMyAvatar);
 
   return router;
 }

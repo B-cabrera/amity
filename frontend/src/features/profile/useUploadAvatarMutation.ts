@@ -15,9 +15,8 @@ export function useUploadAvatarMutation({
       const prepared = await prepareAvatar(image).catch(() => {
         throw new Error("Couldn't read that photo. Please choose a different one.");
       });
-      await uploadAvatar(prepared.uri, onProgress);
-      return prepared;
+      return uploadAvatar(prepared.uri, onProgress);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.me.profile }),
+    onSuccess: (profile) => queryClient.setQueryData(queryKeys.me.profile, profile),
   });
 }

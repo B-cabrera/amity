@@ -1,4 +1,4 @@
-import { api, API_PREFIX } from '@amity/validation';
+import { api, API_PREFIX, ErrorCode } from '@amity/validation';
 import type {
   BodyOf,
   Endpoint,
@@ -135,7 +135,7 @@ async function checkProfile({ userId, accessToken: token }: SessionResponse) {
     return;
   }
   // completing it for real would permanently change the test account
-  if (!profile.profileComplete && profile.avatarUrl !== null) {
+  if (!profile.profileComplete && profile.avatar !== null) {
     skip(
       api.me.completeProfile,
       step,
@@ -152,11 +152,20 @@ async function checkProfile({ userId, accessToken: token }: SessionResponse) {
     check(`${step}, already complete`, completion, 409);
     return;
   }
-  const noPhoto = 'Add a profile photo first.';
   check(`${step}, no photo`, completion, 400, (body) => {
-    const message = errorBody(body)?.message;
-    return message !== noPhoto && `expected message "${noPhoto}", got "${message}"`;
+    const code = errorBody(body)?.code;
+    return code !== ErrorCode.AvatarRequired && `expected code "avatar_required", got "${code}"`;
   });
+}
+
+async function checkForeignAvatarPath({ accessToken: token }: SessionResponse) {
+  const path =
+    '00000000-0000-0000-0000-000000000000/avatar/00000000-0000-0000-0000-000000000000.jpg';
+  check(
+    "set avatar to another user's path",
+    await request(api.me.setAvatar, { token, body: { path } }),
+    400,
+  );
 }
 
 async function checkRejectedTokens() {
@@ -213,6 +222,7 @@ const session = await checkSignIn(SMOKE_PHONE, SMOKE_OTP);
 
 if (session) {
   await checkProfile(session);
+  await checkForeignAvatarPath(session);
 } else {
   skip(api.me.getProfile, 'own profile', 'no session');
   skip(api.me.completeProfile, 'complete profile', 'no session');

@@ -1,18 +1,20 @@
-import { BIO_MAX, FIRST_NAME_MAX } from '@amity/validation';
+import { BIO_MAX, ErrorCode, FIRST_NAME_MAX } from '@amity/validation';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View, type TextInputInstance } from 'react-native';
 
 import { ApiError } from '@/api/ApiError';
 import { useCompleteProfileMutation, useProfileQuery } from '@/api/profile';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { Textarea } from '@/components/ui/textarea';
-import { FormMessage, OnboardingScreen } from '@/features/profile/OnboardingScreen';
+import { FormMessage } from '@/components/FormMessage';
+import { OnboardingScreen } from '@/features/profile/OnboardingScreen';
+import { ProfilePhoto } from '@/features/profile/ProfilePhoto';
 import { validateProfileDetails } from '@/features/profile/profileDetails';
+import { cn } from '@/lib/utils';
 
 export default function ProfileDetails() {
   const { data: profile } = useProfileQuery();
@@ -27,9 +29,7 @@ export default function ProfileDetails() {
   const errors = submitted && !validation.success ? validation.errors : {};
 
   const error = complete.error;
-  // a 400 without field errors is the backend's "Add a profile photo first."
-  const needsPhoto =
-    error instanceof ApiError && error.status === 400 && error.validationErrors.length === 0;
+  const needsPhoto = error instanceof ApiError && error.code === ErrorCode.AvatarRequired;
 
   const submit = () => {
     setSubmitted(true);
@@ -67,12 +67,13 @@ export default function ProfileDetails() {
       }
     >
       <View className="flex-row items-center gap-4">
-        <Avatar alt="Your profile photo" className="size-16 border border-border">
-          {profile?.avatarUrl ? <AvatarImage source={{ uri: profile.avatarUrl }} /> : null}
-          <AvatarFallback>
-            <Text className="text-muted-foreground">You</Text>
-          </AvatarFallback>
-        </Avatar>
+        <ProfilePhoto
+          uri={profile?.avatar?.url}
+          cacheKey={profile?.avatar?.cacheKey}
+          alt="Your profile photo"
+          className="size-16 border border-border"
+          fallback={<Text className="text-muted-foreground">You</Text>}
+        />
         <Button variant="link" className="px-0" onPress={() => router.back()}>
           <Text>Change photo</Text>
         </Button>
@@ -116,7 +117,7 @@ export default function ProfileDetails() {
           accessibilityLabel="Bio, optional"
           aria-labelledby="bio-label"
           aria-invalid={Boolean(errors.bio)}
-          className={errors.bio ? 'border-destructive' : undefined}
+          className={cn('min-h-28', errors.bio && 'border-destructive')}
         />
         <FormMessage message={errors.bio} />
       </View>

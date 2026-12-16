@@ -18,3 +18,7 @@ export const editMyProfile: Handler<typeof api.me.editProfile> = async (req, res
 export const getMyAvatarUploadUrl: Handler<typeof api.me.getAvatarUploadUrl> = async (req, res) => {
   res.json(await userRepo.getAvatarUploadUrl(getAuth(res)));
 };
+
+export const setMyAvatar: Handler<typeof api.me.setAvatar> = async (req, res) => {
+  res.json(await userRepo.setAvatar(getAuth(res), req.body));
+};
