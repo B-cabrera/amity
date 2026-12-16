@@ -4,3 +4,4 @@ node_modules
 
 docs/
 !.env.example
+.claude/settings.local.json
