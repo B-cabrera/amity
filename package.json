@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "lint": "eslint .",
+    "lint": "eslint . && pnpm --filter @amity/frontend lint",
     "format": "prettier --write ."
   },
   "devDependencies": {

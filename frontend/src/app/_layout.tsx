@@ -47,11 +47,11 @@ function RootNavigator() {
   const { route } = useSessionRoute();
   const [ready, setReady] = useState(false);
 
+  if (!ready && route !== 'loading') setReady(true);
+
   useEffect(() => {
-    if (route === 'loading' || ready) return;
-    setReady(true);
-    SplashScreen.hideAsync();
-  }, [route, ready]);
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
 
   // only the first load waits behind the splash; later loads keep the navigator mounted and show in index
   if (!ready) return null;
