@@ -20,17 +20,19 @@ iOS friend-matching app. pnpm monorepo: `backend/` (Express 5, Drizzle, Supabase
 
 ## Commits
 
-One short lowercase line saying what the commit does, then a blank line and the co-author trailer for the model that wrote it:
+[Conventional Commits](https://www.conventionalcommits.org): `type(scope): description`, then a blank line and the co-author trailer for the model that wrote it:
 
 ```
-store avatar path on users + cache photos by path + avatar_required error code
+feat(onboarding): add birthdate + gender to the about step
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-- Start with a lowercase verb (add, fix, move, show, stub). No `feat:`-style prefixes, no capital letter, no trailing period.
-- Join related changes with `+`. Use `w/` for "with".
-- Keep it under about 100 characters. Add a body only if the reason isn't obvious from the diff.
+- **Type:** `feat` (new behavior), `fix` (bug fix), `refactor` (no behavior change), `test`, `docs`, `chore` (tooling, deps, config), `ci`, `perf`, `style` (formatting only).
+- **Scope** (optional): the area changed, like `backend`, `frontend`, `validation`, `db`, `matching`, `auth`, `onboarding`.
+- **Description:** lowercase, starts with a verb, no trailing period, under about 72 characters. `w/` for "with" is fine. If you need `+` to join unrelated changes, split the commit instead.
+- **Breaking change:** add `!` after the type or scope (`feat(api)!: …`) and explain it in a `BREAKING CHANGE:` footer.
+- Add a body only if the reason isn't obvious from the diff.
 - Each commit should pass `pnpm check` on its own.
 
 ## Branches
@@ -39,11 +41,11 @@ Short kebab-case names for the work, like `m1-about` or `fix-otp-resend`.
 
 ## Pull requests
 
-- **Title:** the same style as a commit. `main` squash-merges, so the title becomes the commit on `main`. Planned milestone work can start with its label, like `m1 groundwork B1: …`.
+- **Title:** a Conventional Commit line, like the commit rules above. `main` squash-merges, so the title becomes the commit on `main`.
 - **Description:** fill in `.github/pull_request_template.md`. GitHub pre-fills it for PRs made in the web UI; with `gh` or other tools, copy it in yourself.
   - Write in plain words for someone who hasn't seen the work.
   - Say what you checked and how. If you didn't check something, say so.
-  - If there is nothing to check in the simulator, say why.
+  - Under "How was this change tested?", if there is nothing to check in the simulator, say why.
   - Take screenshots of UI changes. Attach them to the PR if your tool can; otherwise save them in `docs/walkthroughs/<date>-<branch>/` (local only) and say so. PRs are public: no real phone numbers or codes on screen.
 - **Updates:** when later commits or checks change what the description says, edit the description to match.
 
