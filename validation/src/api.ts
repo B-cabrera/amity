@@ -3,6 +3,13 @@ import { refreshSessionSchema, requestOtpSchema, verifyOtpSchema } from './auth.
 import type { SessionResponse } from './auth.schema.ts';
 import { completeProfileSchema, editProfileSchema, setAvatarSchema } from './user.schema.ts';
 import type { ProfileResponse, UploadUrlResponse } from './user.schema.ts';
+import {
+  saveAboutSchema,
+  saveInterestsSchema,
+  saveLocationSchema,
+  saveTraitsSchema,
+} from './onboarding.schema.ts';
+import type { CatalogResponse } from './onboarding.schema.ts';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -86,6 +93,38 @@ export const api = {
       method: 'PUT',
       path: '/me/avatar',
       body: setAvatarSchema,
+      protected: true,
+    }),
+    saveAbout: endpoint<ProfileResponse>()({
+      method: 'PUT',
+      path: '/me/about',
+      body: saveAboutSchema,
+      protected: true,
+    }),
+    saveInterests: endpoint<ProfileResponse>()({
+      method: 'PUT',
+      path: '/me/interests',
+      body: saveInterestsSchema,
+      protected: true,
+    }),
+    saveTraits: endpoint<ProfileResponse>()({
+      method: 'PUT',
+      path: '/me/traits',
+      body: saveTraitsSchema,
+      protected: true,
+    }),
+    /** The last onboarding step: completes the profile. */
+    saveLocation: endpoint<ProfileResponse>()({
+      method: 'PUT',
+      path: '/me/location',
+      body: saveLocationSchema,
+      protected: true,
+    }),
+  },
+  catalog: {
+    get: endpoint<CatalogResponse>()({
+      method: 'GET',
+      path: '/catalog',
       protected: true,
     }),
   },
