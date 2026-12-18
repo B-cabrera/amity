@@ -8,7 +8,7 @@ const shared: Omit<MatchConfig, 'ageGaps'> = {
     { name: 'P2 (2+ interests)', overlap: { kind: 'interests', min: 2 } },
     { name: 'P3 (1+ interest)', overlap: { kind: 'interests', min: 1 } },
     { name: 'P4 (category)', overlap: { kind: 'category' } },
-    // Safety and age filters still apply; headline falls back to age + neighborhood.
+    // Safety and age filters still apply; headline falls back to age + city.
     { name: 'P5 (wildcard)', overlap: { kind: 'none' } },
   ],
   score: { perInterest: 3, perCategory: 1, categoryCap: 3, perTrait: 1 },

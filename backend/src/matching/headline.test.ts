@@ -12,13 +12,13 @@ const names = {
     ['night-owl', 'night owls'],
     ['planner', 'planners'],
   ]),
-  city: 'Seattle',
+  area: 'the Seattle area',
 };
 
-const member = (age: number, neighborhood: string) => ({ age, neighborhood }) as Entrant;
+const member = (age: number, city: string) => ({ age, city }) as Entrant;
 
 const pod = (overrides: Partial<Pod>): Pod => ({
-  members: [member(27, 'Ballard'), member(28, 'Ballard'), member(29, 'Ballard')],
+  members: [member(27, 'Seattle'), member(28, 'Seattle'), member(29, 'Seattle')],
   pass: 'P5 (wildcard)',
   commonInterests: [],
   commonCategories: [],
@@ -38,10 +38,11 @@ describe('agePhrase', () => {
 });
 
 describe('placePhrase', () => {
-  it('uses in / around / city depending on agreement', () => {
-    expect(placePhrase(['Ballard', 'Ballard'], 'Seattle')).toBe('in Ballard');
-    expect(placePhrase(['Ballard', 'Ballard', 'Fremont'], 'Seattle')).toBe('around Ballard');
-    expect(placePhrase(['Ballard', 'Fremont', 'Queen Anne'], 'Seattle')).toBe('around Seattle');
+  it('uses in / around / area depending on agreement', () => {
+    const area = 'the Seattle area';
+    expect(placePhrase(['Seattle', 'Seattle'], area)).toBe('in Seattle');
+    expect(placePhrase(['Seattle', 'Seattle', 'Bellevue'], area)).toBe('around Seattle');
+    expect(placePhrase(['Seattle', 'Bellevue', 'Kirkland'], area)).toBe('around the Seattle area');
   });
 });
 
@@ -56,12 +57,12 @@ describe('podHeadline', () => {
     expect(podHeadline(pod({ commonTraits: ['night-owl', 'planner'] }), names)).toBe(
       "You're all night owls and planners.",
     );
-    expect(podHeadline(pod({}), names)).toBe("You're all in your late 20s, in Ballard.");
+    expect(podHeadline(pod({}), names)).toBe("You're all in your late 20s, in Seattle.");
   });
   it('reads naturally with an age range', () => {
     const p = pod({
-      members: [member(28, 'Ballard'), member(31, 'Fremont'), member(32, 'Queen Anne')],
+      members: [member(28, 'Seattle'), member(31, 'Bellevue'), member(32, 'Kirkland')],
     });
-    expect(podHeadline(p, names)).toBe("You're all 28–32, around Seattle.");
+    expect(podHeadline(p, names)).toBe("You're all 28–32, around the Seattle area.");
   });
 });

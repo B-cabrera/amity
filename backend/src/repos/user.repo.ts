@@ -9,10 +9,11 @@ import {
   type UploadUrlResponse,
 } from '@amity/validation';
 import { admin, dbAs } from '../db/index.ts';
-import { users } from '../db/schema.ts';
+import { interests, traits, userInterests, users, userTraits } from '../db/schema.ts';
 import { createUserClient } from '../db/supabase.ts';
 import type { AuthLocals } from '../middlewares/auth.guard.ts';
 import { AmityError } from '../util/AmityError.ts';
+import { onboardingStepFor } from './onboarding.ts';
 import { getLogger } from '../logger.ts';
 import {
   isOwnAvatarPath,
@@ -26,20 +27,40 @@ const LOGGER = getLogger('user.repo.ts');
 const NO_USER = () => new AmityError(StatusCodes.NOT_FOUND, 'User does not exist.');
 
 export async function getProfile(auth: AuthLocals): Promise<ProfileResponse> {
-  const [row] = await dbAs(auth).rls((tx) =>
-    tx
+  const { row, interestSlugs, traitSlugs } = await dbAs(auth).rls(async (tx) => {
+    const [row] = await tx
       .select({
         id: users.id,
         firstName: users.firstName,
         bio: users.bio,
         avatarPath: users.avatarPath,
+        birthdate: users.birthdate,
+        gender: users.gender,
+        genderSelfDescribed: users.genderSelfDescribed,
+        energy: users.energy,
+        neighborhood: users.neighborhood,
+        waitlistCity: users.waitlistCity,
         profileCompletedAt: users.profileCompletedAt,
       })
       .from(users)
-      .where(eq(users.id, auth.user.id)),
-  );
+      .where(eq(users.id, auth.user.id));
+    if (!row) throw NO_USER();
 
-  if (!row) throw NO_USER();
+    const interestSlugs = await tx
+      .select({ slug: interests.slug })
+      .from(userInterests)
+      .innerJoin(interests, eq(interests.id, userInterests.interestId))
+      .where(eq(userInterests.userId, auth.user.id))
+      .orderBy(interests.slug);
+    const traitSlugs = await tx
+      .select({ slug: traits.slug })
+      .from(userTraits)
+      .innerJoin(traits, eq(traits.id, userTraits.traitId))
+      .where(eq(userTraits.userId, auth.user.id))
+      .orderBy(traits.slug);
+
+    return { row, interestSlugs, traitSlugs };
+  });
 
   return {
     id: row.id,
@@ -48,8 +69,26 @@ export async function getProfile(auth: AuthLocals): Promise<ProfileResponse> {
     avatar: row.avatarPath
       ? { url: await signAvatarUrl(auth, row.avatarPath), cacheKey: row.avatarPath }
       : null,
+    birthdate: row.birthdate,
+    gender: row.gender,
+    genderSelfDescribed: row.genderSelfDescribed,
+    interests: interestSlugs.map((i) => i.slug),
+    energy: row.energy,
+    traits: traitSlugs.map((t) => t.slug),
+    location: locationOf(row),
+    onboardingStep: onboardingStepFor({
+      ...row,
+      interestCount: interestSlugs.length,
+      traitCount: traitSlugs.length,
+    }),
     profileComplete: row.profileCompletedAt !== null,
   };
+}
+
+function locationOf(row: { neighborhood: string | null; waitlistCity: string | null }) {
+  if (row.neighborhood) return { kind: 'neighborhood' as const, neighborhood: row.neighborhood };
+  if (row.waitlistCity) return { kind: 'waitlist' as const, city: row.waitlistCity };
+  return null;
 }
 
 export async function completeProfile(auth: AuthLocals, values: CompleteProfileRequest) {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { ErrorCode } from '@amity/validation';
+import { ErrorCode, type ProfileResponse } from '@amity/validation';
 import { createApp } from '../app.ts';
 import * as userRepo from '../repos/user.repo.ts';
 import { AmityError } from '../util/AmityError.ts';
@@ -12,11 +12,19 @@ vi.mock('../repos/user.repo.ts');
 const app = createApp();
 const asCaller = (req: request.Test) => req.set('Authorization', 'Bearer token-abc');
 const callerAuth = { user: { id: 'caller' }, accessToken: 'token-abc' };
-const profile = {
+const profile: ProfileResponse = {
   id: 'caller',
   firstName: 'Sam',
   bio: null,
   avatar: null,
+  birthdate: null,
+  gender: null,
+  genderSelfDescribed: null,
+  interests: [],
+  energy: null,
+  traits: [],
+  location: null,
+  onboardingStep: null,
   profileComplete: true,
 };
 

@@ -25,7 +25,7 @@ function entrant(
     categories: new Set(interests.map((i) => `cat-${i}`)),
     energy: overrides.energy ?? 'in_between',
     traits: new Set(overrides.traits ?? []),
-    neighborhood: overrides.neighborhood ?? 'Capitol Hill',
+    city: overrides.city ?? 'Seattle',
     lat: overrides.lat ?? 47.62,
     lng: overrides.lng ?? -122.32,
     priority: overrides.priority ?? 0,

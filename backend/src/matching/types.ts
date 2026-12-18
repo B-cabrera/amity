@@ -16,8 +16,8 @@ export interface Entrant {
   energy: Energy;
   /** Style trait slugs. */
   traits: ReadonlySet<string>;
-  /** Neighborhood display name, used in pod headlines. */
-  neighborhood: string;
+  /** City shown in pod headlines. Neighborhoods are never shown to other users. */
+  city: string;
   lat: number;
   lng: number;
   /** Higher seeds pods first (e.g. unmatched last drop, or abandoned by their pod). */

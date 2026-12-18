@@ -18,6 +18,8 @@ export const phoneNumberSchema = z
 
 export const ErrorCode = {
   AvatarRequired: 'avatar_required',
+  /** An earlier onboarding step is missing; refetch the profile and go to its onboardingStep. */
+  OnboardingIncomplete: 'onboarding_incomplete',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

@@ -1,3 +1,4 @@
+import { NEIGHBORHOODS } from '@amity/validation';
 import {
   INTEREST_CATEGORIES,
   STYLE_TRAITS as STYLE_TRAIT_SEED,
@@ -62,24 +63,18 @@ const GENDERS = [
   ['nonbinary', 5],
 ] as const;
 
-// Everett and Tacoma sit outside the ~25 mi radius from central Seattle.
-const NEIGHBORHOODS = [
-  { name: 'Capitol Hill', lat: 47.6205, lng: -122.3212, weight: 10 },
-  { name: 'Ballard', lat: 47.6687, lng: -122.3842, weight: 8 },
-  { name: 'Fremont', lat: 47.6513, lng: -122.3501, weight: 6 },
-  { name: 'U District', lat: 47.6615, lng: -122.3132, weight: 7 },
-  { name: 'South Lake Union', lat: 47.6264, lng: -122.3366, weight: 6 },
-  { name: 'Queen Anne', lat: 47.6372, lng: -122.3571, weight: 5 },
-  { name: 'West Seattle', lat: 47.5667, lng: -122.3868, weight: 4 },
-  { name: 'Beacon Hill', lat: 47.5681, lng: -122.3087, weight: 3 },
-  { name: 'Green Lake', lat: 47.6798, lng: -122.3255, weight: 4 },
-  { name: 'Bellevue', lat: 47.6101, lng: -122.2015, weight: 6 },
-  { name: 'Redmond', lat: 47.674, lng: -122.1215, weight: 4 },
-  { name: 'Kirkland', lat: 47.6769, lng: -122.206, weight: 3 },
-  { name: 'Renton', lat: 47.4829, lng: -122.2171, weight: 2 },
-  { name: 'Everett', lat: 47.9789, lng: -122.2021, weight: 2 },
-  { name: 'Tacoma', lat: 47.2529, lng: -122.4443, weight: 2 },
-];
+// Assumed: sign-ups cluster in the denser neighborhoods.
+const HOTSPOTS: Record<string, number> = {
+  'capitol-hill': 10,
+  ballard: 8,
+  'u-district': 7,
+  fremont: 6,
+  'south-lake-union': 6,
+  bellevue: 6,
+  'queen-anne': 5,
+};
+
+const HOMES = NEIGHBORHOODS.map((n) => [n, HOTSPOTS[n.slug] ?? 1] as const);
 
 export interface GenerateOptions {
   /** Share of users who follow the "5+ interests" nudge (0–1). */
@@ -124,10 +119,7 @@ export function generateEntrants(
     while (traits.size < traitCount)
       traits.add(STYLE_TRAITS[Math.floor(rng() * STYLE_TRAITS.length)]);
 
-    const home = pickWeighted(
-      rng,
-      NEIGHBORHOODS.map((h) => [h, h.weight] as const),
-    );
+    const home = pickWeighted(rng, HOMES);
 
     return {
       id: `u${n}`,
@@ -138,7 +130,7 @@ export function generateEntrants(
       categories: new Set([...picked].map((s) => categoryOf.get(s)!)),
       energy,
       traits,
-      neighborhood: home.name,
+      city: home.city,
       // Jitter within ~2 km so neighbors aren't identical points.
       lat: home.lat + (rng() - 0.5) * 0.03,
       lng: home.lng + (rng() - 0.5) * 0.04,

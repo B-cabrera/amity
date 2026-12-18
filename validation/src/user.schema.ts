@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import type { Location, OnboardingStep } from './onboarding.schema.ts';
+import type { EnergyLevel, Gender } from './profile.enums.ts';
 
 export const FIRST_NAME_MAX = 30;
 export const BIO_MAX = 150;
 
-const firstNameSchema = z
+export const firstNameSchema = z
   .string({ error: 'First name is required.' })
   .trim()
   .min(1, 'First name is required.')
@@ -13,11 +15,12 @@ const firstNameSchema = z
     'First name can only contain letters, spaces, hyphens and apostrophes.',
   );
 
-const bioSchema = z
+export const bioSchema = z
   .string({ error: 'Bio must be text.' })
   .trim()
   .max(BIO_MAX, `Bio must be ${BIO_MAX} characters or fewer.`);
 
+/** Superseded by saveAboutSchema; removed with the old About screen. */
 export const completeProfileSchema = z.object({
   firstName: firstNameSchema,
   bio: bioSchema.optional(),
@@ -50,6 +53,17 @@ export type ProfileResponse = {
   firstName: string | null;
   bio: string | null;
   avatar: Avatar | null;
+  birthdate: string | null;
+  gender: Gender | null;
+  genderSelfDescribed: string | null;
+  /** Interest slugs. */
+  interests: string[];
+  energy: EnergyLevel | null;
+  /** Style trait slugs. */
+  traits: string[];
+  location: Location | null;
+  /** The first step still to do, or null once onboarding is done. */
+  onboardingStep: OnboardingStep | null;
   profileComplete: boolean;
 };
 
