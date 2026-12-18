@@ -12,6 +12,11 @@ export default function Home() {
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
       <Text variant="h2">Hi {profile?.firstName}</Text>
+      {profile?.location?.kind === 'waitlist' ? (
+        <Text className="text-center text-muted-foreground">
+          {`Amity isn't in ${profile.location.city} yet. We'll let you know when it is.`}
+        </Text>
+      ) : null}
       <Button variant="ghost" onPress={signOut}>
         <Text>Log out</Text>
       </Button>

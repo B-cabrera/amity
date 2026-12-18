@@ -11,7 +11,6 @@ describe('onboarding endpoints not built yet', () => {
   it.each([
     ['put', '/api/me/interests', { interests: ['coffee', 'hiking', 'trivia'] }],
     ['put', '/api/me/traits', { energy: 'warm_up', traits: ['chill'] }],
-    ['put', '/api/me/location', { kind: 'neighborhood', neighborhood: 'ballard' }],
     ['get', '/api/catalog', undefined],
   ] as const)('%s %s answers 501 to a valid request', async (method, path, body) => {
     signedInAs('caller');
