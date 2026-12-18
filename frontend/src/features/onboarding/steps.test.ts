@@ -1,7 +1,10 @@
 import { ONBOARDING_STEPS } from '@amity/validation';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resumeRoute, STEP_ROUTES, stepNumber, TOTAL_STEPS } from './steps';
+const router = vi.hoisted(() => ({ canGoBack: vi.fn(), back: vi.fn(), replace: vi.fn() }));
+vi.mock('expo-router', () => ({ router }));
+
+const { backToStep, resumeRoute, STEP_ROUTES, stepNumber, TOTAL_STEPS } = await import('./steps');
 
 describe('onboarding steps', () => {
   it('numbers the steps in the order the app asks for them', () => {
@@ -19,5 +22,23 @@ describe('onboarding steps', () => {
 
   it('starts at the photo when the step is unknown', () => {
     expect(resumeRoute(null)).toBe('/photo');
+  });
+});
+
+describe('backToStep', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('goes back when there is history', () => {
+    router.canGoBack.mockReturnValue(true);
+    backToStep('photo');
+    expect(router.back).toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('opens the step when onboarding resumed past it', () => {
+    router.canGoBack.mockReturnValue(false);
+    backToStep('photo');
+    expect(router.replace).toHaveBeenCalledWith('/photo');
+    expect(router.back).not.toHaveBeenCalled();
   });
 });
