@@ -5,8 +5,8 @@ export interface HeadlineNames {
   categories: ReadonlyMap<string, string>;
   /** Plural display names, e.g. "night owls". */
   traits: ReadonlyMap<string, string>;
-  /** Fallback when members are spread across neighborhoods. */
-  city: string;
+  /** Fallback when members are spread across cities, e.g. "the Seattle area". */
+  area: string;
 }
 
 function list(items: string[]): string {
@@ -28,14 +28,14 @@ export function agePhrase(ages: number[]): string {
   return `your ${decade}s`;
 }
 
-/** "in Ballard" if everyone shares it, "around Ballard" for a majority, else "around {city}". */
-export function placePhrase(neighborhoods: string[], city: string): string {
+/** "in Seattle" if everyone shares a city, "around Seattle" for a majority, else "around {area}". */
+export function placePhrase(cities: string[], area: string): string {
   const counts = new Map<string, number>();
-  for (const n of neighborhoods) counts.set(n, (counts.get(n) ?? 0) + 1);
+  for (const city of cities) counts.set(city, (counts.get(city) ?? 0) + 1);
   const [top, count] = [...counts].sort((a, b) => b[1] - a[1])[0];
-  if (count === neighborhoods.length) return `in ${top}`;
-  if (count > neighborhoods.length / 2) return `around ${top}`;
-  return `around ${city}`;
+  if (count === cities.length) return `in ${top}`;
+  if (count > cities.length / 2) return `around ${top}`;
+  return `around ${area}`;
 }
 
 export function podHeadline(pod: Pod, names: HeadlineNames): string {
@@ -54,8 +54,8 @@ export function podHeadline(pod: Pod, names: HeadlineNames): string {
 
   const ages = pod.members.map((m) => m.age);
   const place = placePhrase(
-    pod.members.map((m) => m.neighborhood),
-    names.city,
+    pod.members.map((m) => m.city),
+    names.area,
   );
   const age = agePhrase(ages);
   return age.startsWith('your')
