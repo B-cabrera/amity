@@ -1,4 +1,4 @@
-import { api, API_PREFIX, ErrorCode } from '@amity/validation';
+import { api, API_PREFIX } from '@amity/validation';
 import type {
   BodyOf,
   Endpoint,
@@ -120,42 +120,26 @@ async function checkSignIn(phoneNumber: string, code: string) {
 }
 
 async function checkProfile({ userId, accessToken: token }: SessionResponse) {
-  const reply = await request(api.me.getProfile, { token });
-  const passed = check(
+  check(
     'own profile',
-    reply,
+    await request(api.me.getProfile, { token }),
     200,
     (body) => body?.id !== userId && 'profile id does not match the session userId',
   );
-  const profile = reply.body;
+}
 
-  const step = 'complete profile';
-  if (!passed || !profile) {
-    skip(api.me.completeProfile, step, 'could not read the profile');
-    return;
-  }
-  // completing it for real would permanently change the test account
-  if (!profile.profileComplete && profile.avatar !== null) {
-    skip(
-      api.me.completeProfile,
-      step,
-      'profile is incomplete but has a photo, so it would succeed',
-    );
-    return;
-  }
-
-  const completion = await request(api.me.completeProfile, {
-    token,
-    body: { firstName: 'Smoke' },
-  });
-  if (profile.profileComplete) {
-    check(`${step}, already complete`, completion, 409);
-    return;
-  }
-  check(`${step}, no photo`, completion, 400, (body) => {
-    const code = errorBody(body)?.code;
-    return code !== ErrorCode.AvatarRequired && `expected code "avatar_required", got "${code}"`;
-  });
+async function checkUnderageBirthdate({ accessToken: token }: SessionResponse) {
+  // rejected by validation before anything is written, so the test account is never changed
+  const year = new Date().getFullYear() - 10;
+  check(
+    'save about, under 18',
+    await request(api.me.saveAbout, {
+      token,
+      body: { firstName: 'Smoke', birthdate: `${year}-01-01`, gender: 'woman' },
+    }),
+    400,
+    (body) => !errorBody(body)?.validationErrors?.length && 'response has no validationErrors',
+  );
 }
 
 async function checkForeignAvatarPath({ accessToken: token }: SessionResponse) {
@@ -222,10 +206,11 @@ const session = await checkSignIn(SMOKE_PHONE, SMOKE_OTP);
 
 if (session) {
   await checkProfile(session);
+  await checkUnderageBirthdate(session);
   await checkForeignAvatarPath(session);
 } else {
   skip(api.me.getProfile, 'own profile', 'no session');
-  skip(api.me.completeProfile, 'complete profile', 'no session');
+  skip(api.me.saveAbout, 'save about, under 18', 'no session');
 }
 
 await checkRejectedTokens();

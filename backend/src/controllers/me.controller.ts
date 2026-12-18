@@ -7,10 +7,6 @@ export const getMyProfile: Handler<typeof api.me.getProfile> = async (req, res) 
   res.json(await userRepo.getProfile(getAuth(res)));
 };
 
-export const completeMyProfile: Handler<typeof api.me.completeProfile> = async (req, res) => {
-  res.json(await userRepo.completeProfile(getAuth(res), req.body));
-};
-
 export const editMyProfile: Handler<typeof api.me.editProfile> = async (req, res) => {
   res.json(await userRepo.editProfile(getAuth(res), req.body));
 };
