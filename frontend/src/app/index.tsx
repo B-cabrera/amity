@@ -3,14 +3,9 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useSessionRoute } from '@/auth/useSessionRoute';
+import { resumeRoute } from '@/features/onboarding/steps';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
-
-const HOME = {
-  public: '/welcome',
-  onboarding: '/complete-profile',
-  app: '/home',
-} as const;
 
 export default function Index() {
   const { route, profile } = useSessionRoute();
@@ -27,7 +22,9 @@ export default function Index() {
     return <ProfileLoadError message={profile.error?.message} onRetry={() => profile.refetch()} />;
   }
 
-  return <Redirect href={HOME[route]} />;
+  if (route === 'public') return <Redirect href="/welcome" />;
+  if (route === 'app') return <Redirect href="/home" />;
+  return <Redirect href={resumeRoute(profile.data?.onboardingStep ?? null)} />;
 }
 
 function ProfileLoadError({ message, onRetry }: { message?: string; onRetry: () => void }) {

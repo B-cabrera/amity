@@ -1,5 +1,4 @@
 import { BIO_MAX, ErrorCode, FIRST_NAME_MAX } from '@amity/validation';
-import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View, type TextInputInstance } from 'react-native';
 
@@ -11,12 +10,13 @@ import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { Textarea } from '@/components/ui/textarea';
 import { FormMessage } from '@/components/FormMessage';
+import { backToStep } from '@/features/onboarding/steps';
 import { OnboardingScreen } from '@/features/profile/OnboardingScreen';
 import { ProfilePhoto } from '@/features/profile/ProfilePhoto';
 import { validateProfileDetails } from '@/features/profile/profileDetails';
 import { cn } from '@/lib/utils';
 
-export default function ProfileDetails() {
+export default function About() {
   const { data: profile } = useProfileQuery();
   const complete = useCompleteProfileMutation();
   const bioRef = useRef<TextInputInstance>(null);
@@ -38,8 +38,7 @@ export default function ProfileDetails() {
 
   return (
     <OnboardingScreen
-      step={2}
-      totalSteps={2}
+      step="about"
       title="About you"
       description="Tell people a little about yourself."
       footer={
@@ -51,7 +50,7 @@ export default function ProfileDetails() {
               ))
             : null}
           {needsPhoto ? (
-            <Button variant="outline" onPress={() => router.back()}>
+            <Button variant="outline" onPress={() => backToStep('photo')}>
               <Text>Add a photo</Text>
             </Button>
           ) : null}
@@ -74,7 +73,7 @@ export default function ProfileDetails() {
           className="size-16 border border-border"
           fallback={<Text className="text-muted-foreground">You</Text>}
         />
-        <Button variant="link" className="px-0" onPress={() => router.back()}>
+        <Button variant="link" className="px-0" onPress={() => backToStep('photo')}>
           <Text>Change photo</Text>
         </Button>
       </View>
