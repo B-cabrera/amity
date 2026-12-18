@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@supabase/supabase-js';
-import {
-  completeProfile,
-  editProfile,
-  getAvatarUploadUrl,
-  getProfile,
-  setAvatar,
-} from './user.repo.ts';
+import { editProfile, getAvatarUploadUrl, getProfile, setAvatar } from './user.repo.ts';
 import { fakeStorage } from '../../test/fakes.ts';
 import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
 
@@ -146,54 +140,6 @@ describe('getProfile', () => {
     storage(false);
 
     await expect(getProfile(auth)).rejects.toMatchObject({ status: 404 });
-  });
-});
-
-describe('completeProfile', () => {
-  it('saves the profile and marks it complete in one conditional update', async () => {
-    useDb(
-      [{ id: 'user-123' }],
-      [{ ...profileRow, avatarPath: photoPath, profileCompletedAt: new Date() }],
-    );
-    const bucket = storage(true);
-
-    const result = await completeProfile(auth, { firstName: 'Sam', bio: '' });
-
-    expect(db.queries[0]?.[0]?.method).toBe('update');
-    const [values] = db.argsOf(0, 'set') as [Record<string, unknown>];
-    expect(values).toEqual({ firstName: 'Sam', bio: null, profileCompletedAt: expect.any(Date) });
-    const [where] = db.argsOf(0, 'where') as [unknown];
-    expect(toSqlText(where)).toBe(
-      '("users"."id" = $1 and "users"."profile_completed_at" is null and "users"."avatar_path" is not null)',
-    );
-    expect(bucket.exists).not.toHaveBeenCalled();
-    expect(result.profileComplete).toBe(true);
-  });
-
-  it('refuses without a photo, with a code the app can act on', async () => {
-    useDb([], [{ profileCompletedAt: null }]);
-
-    await expect(completeProfile(auth, { firstName: 'Sam' })).rejects.toMatchObject({
-      status: 400,
-      message: 'Add a profile photo first.',
-      code: 'avatar_required',
-    });
-  });
-
-  it('answers 409 when the profile was already completed', async () => {
-    useDb([], [{ profileCompletedAt: new Date() }]);
-
-    await expect(completeProfile(auth, { firstName: 'Sam' })).rejects.toMatchObject({
-      status: 409,
-    });
-  });
-
-  it('answers 404 when the caller has no users row', async () => {
-    useDb([], []);
-
-    await expect(completeProfile(auth, { firstName: 'Sam' })).rejects.toMatchObject({
-      status: 404,
-    });
   });
 });
 

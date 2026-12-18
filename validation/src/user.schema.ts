@@ -20,13 +20,6 @@ export const bioSchema = z
   .trim()
   .max(BIO_MAX, `Bio must be ${BIO_MAX} characters or fewer.`);
 
-/** Superseded by saveAboutSchema; removed with the old About screen. */
-export const completeProfileSchema = z.object({
-  firstName: firstNameSchema,
-  bio: bioSchema.optional(),
-});
-export type CompleteProfileRequest = z.input<typeof completeProfileSchema>;
-
 export const editProfileSchema = z
   .object({
     firstName: firstNameSchema.optional(),

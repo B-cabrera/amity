@@ -3,7 +3,6 @@ import { api } from '@amity/validation';
 import { saveMyAbout } from '../controllers/about.controller.ts';
 import { logOut, refreshSession, requestOtp, verifyOtp } from '../controllers/auth.controller.ts';
 import {
-  completeMyProfile,
   editMyProfile,
   getMyAvatarUploadUrl,
   getMyProfile,
@@ -22,7 +21,6 @@ export function createApiRouter() {
   mount(router, api.auth.logOut, logOut);
 
   mount(router, api.me.getProfile, getMyProfile);
-  mount(router, api.me.completeProfile, completeMyProfile);
   mount(router, api.me.editProfile, editMyProfile);
   mount(router, api.me.getAvatarUploadUrl, getMyAvatarUploadUrl);
   mount(router, api.me.setAvatar, setMyAvatar);

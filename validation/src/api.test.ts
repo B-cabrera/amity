@@ -21,8 +21,11 @@ describe('api route map', () => {
       phoneNumber: string;
       code: string;
     }>();
-    expectTypeOf<ParsedBodyOf<typeof api.me.completeProfile>>().toEqualTypeOf<{
+    expectTypeOf<ParsedBodyOf<typeof api.me.saveAbout>>().toEqualTypeOf<{
       firstName: string;
+      birthdate: string;
+      gender: 'woman' | 'man' | 'nonbinary';
+      genderSelfDescribed?: string | undefined;
       bio?: string | undefined;
     }>();
   });

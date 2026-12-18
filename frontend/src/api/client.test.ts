@@ -99,7 +99,11 @@ describe('call', () => {
   it("keeps the server's error code so screens can react to it", async () => {
     serve(() => json(400, { message: 'Add a profile photo first.', code: 'avatar_required' }));
 
-    const error = await call(api.me.completeProfile, { firstName: 'Sam' }).catch((e: unknown) => e);
+    const error = await call(api.me.saveAbout, {
+      firstName: 'Sam',
+      birthdate: '1995-06-01',
+      gender: 'woman',
+    }).catch((e: unknown) => e);
 
     expect(error).toMatchObject({ status: 400, code: 'avatar_required', validationErrors: [] });
   });
