@@ -16,7 +16,7 @@ import { ProfilePhoto } from '@/features/profile/ProfilePhoto';
 import { validateProfileDetails } from '@/features/profile/profileDetails';
 import { cn } from '@/lib/utils';
 
-export default function ProfileDetails() {
+export default function About() {
   const { data: profile } = useProfileQuery();
   const complete = useCompleteProfileMutation();
   const bioRef = useRef<TextInputInstance>(null);
@@ -38,8 +38,7 @@ export default function ProfileDetails() {
 
   return (
     <OnboardingScreen
-      step={2}
-      totalSteps={2}
+      step="about"
       title="About you"
       description="Tell people a little about yourself."
       footer={

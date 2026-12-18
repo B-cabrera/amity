@@ -10,6 +10,7 @@ import { OnboardingScreen } from '@/features/profile/OnboardingScreen';
 import { pickAvatar, type AvatarSource } from '@/features/profile/pickAvatar';
 import { ProfilePhoto } from '@/features/profile/ProfilePhoto';
 import { useUploadAvatarMutation } from '@/features/profile/useUploadAvatarMutation';
+import { STEP_ROUTES } from '@/features/onboarding/steps';
 
 export default function AddPhoto() {
   const { data: profile } = useProfileQuery();
@@ -51,15 +52,14 @@ export default function AddPhoto() {
 
   return (
     <OnboardingScreen
-      step={1}
-      totalSteps={2}
+      step="photo"
       title="Add a profile photo"
       description="A clear photo of your face helps new friends recognize you."
       footer={
         <Button
           size="lg"
           disabled={!canContinue}
-          onPress={() => router.push('/profile-details')}
+          onPress={() => router.push(STEP_ROUTES.about)}
           accessibilityState={{ disabled: !canContinue }}
         >
           <Text>Continue</Text>
