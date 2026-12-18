@@ -11,6 +11,14 @@ const profile = (profileComplete: boolean): ProfileResponse => ({
   firstName: profileComplete ? 'Sam' : null,
   bio: null,
   avatar: null,
+  birthdate: null,
+  gender: null,
+  genderSelfDescribed: null,
+  interests: [],
+  energy: null,
+  traits: [],
+  location: null,
+  onboardingStep: profileComplete ? null : 'about',
   profileComplete,
 });
 

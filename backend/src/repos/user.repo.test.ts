@@ -26,6 +26,12 @@ const profileRow = {
   firstName: 'Sam',
   bio: null,
   avatarPath: null,
+  birthdate: null,
+  gender: null,
+  genderSelfDescribed: null,
+  energy: null,
+  neighborhood: null,
+  waitlistCity: null,
   profileCompletedAt: null,
 };
 const photoPath = 'user-123/avatar/0b6f8f3e-6d0a-4c62-9a57-2f1f4b8f2a10.jpg';
@@ -61,11 +67,62 @@ describe('getProfile', () => {
       firstName: 'Sam',
       bio: null,
       avatar: { url: 'https://signed/avatar', cacheKey: photoPath },
+      birthdate: null,
+      gender: null,
+      genderSelfDescribed: null,
+      interests: [],
+      energy: null,
+      traits: [],
+      location: null,
+      onboardingStep: null,
       profileComplete: true,
     });
     expect(bucket.from).toHaveBeenCalledWith('amity-media');
     expect(bucket.createSignedUrl).toHaveBeenCalledWith(photoPath, 3600);
     expect(bucket.exists).not.toHaveBeenCalled();
+  });
+
+  it('returns picks and location, and the next onboarding step', async () => {
+    useDb(
+      [
+        {
+          ...profileRow,
+          avatarPath: photoPath,
+          birthdate: '1995-06-01',
+          gender: 'nonbinary',
+          genderSelfDescribed: 'genderfluid',
+          energy: 'warm_up',
+          neighborhood: 'ballard',
+        },
+      ],
+      [{ slug: 'coffee' }, { slug: 'hiking' }, { slug: 'trivia' }],
+      [{ slug: 'chill' }],
+    );
+    storage(true);
+
+    expect(await getProfile(auth)).toMatchObject({
+      birthdate: '1995-06-01',
+      gender: 'nonbinary',
+      genderSelfDescribed: 'genderfluid',
+      interests: ['coffee', 'hiking', 'trivia'],
+      energy: 'warm_up',
+      traits: ['chill'],
+      location: { kind: 'neighborhood', neighborhood: 'ballard' },
+      onboardingStep: 'location',
+      profileComplete: false,
+    });
+    expect(toSqlText(db.argsOf(1, 'where')?.[0])).toBe('"user_interests"."user_id" = $1');
+    expect(toSqlText(db.argsOf(2, 'where')?.[0])).toBe('"user_traits"."user_id" = $1');
+  });
+
+  it('reports a waitlist city as the location', async () => {
+    useDb([{ ...profileRow, waitlistCity: 'Portland' }]);
+    storage(false);
+
+    expect(await getProfile(auth)).toMatchObject({
+      location: { kind: 'waitlist', city: 'Portland' },
+      onboardingStep: 'photo',
+    });
   });
 
   it('reports no photo without calling storage at all', async () => {
