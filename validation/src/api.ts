@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { refreshSessionSchema, requestOtpSchema, verifyOtpSchema } from './auth.schema.ts';
 import type { SessionResponse } from './auth.schema.ts';
-import { completeProfileSchema, editProfileSchema, setAvatarSchema } from './user.schema.ts';
+import { editProfileSchema, setAvatarSchema } from './user.schema.ts';
 import type { ProfileResponse, UploadUrlResponse } from './user.schema.ts';
 import {
   saveAboutSchema,
@@ -70,12 +70,6 @@ export const api = {
     getProfile: endpoint<ProfileResponse>()({
       method: 'GET',
       path: '/me/profile',
-      protected: true,
-    }),
-    completeProfile: endpoint<ProfileResponse>()({
-      method: 'PUT',
-      path: '/me/profile',
-      body: completeProfileSchema,
       protected: true,
     }),
     editProfile: endpoint<ProfileResponse>()({

@@ -1,8 +1,6 @@
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { StatusCodes } from 'http-status-codes';
 import {
-  ErrorCode,
-  type CompleteProfileRequest,
   type EditProfileRequest,
   type ProfileResponse,
   type SetAvatarRequest,
@@ -89,39 +87,6 @@ function locationOf(row: { neighborhood: string | null; waitlistCity: string | n
   if (row.neighborhood) return { kind: 'neighborhood' as const, neighborhood: row.neighborhood };
   if (row.waitlistCity) return { kind: 'waitlist' as const, city: row.waitlistCity };
   return null;
-}
-
-export async function completeProfile(auth: AuthLocals, values: CompleteProfileRequest) {
-  const completed = await admin
-    .update(users)
-    .set({ firstName: values.firstName, bio: values.bio || null, profileCompletedAt: new Date() })
-    .where(
-      and(
-        eq(users.id, auth.user.id),
-        isNull(users.profileCompletedAt),
-        isNotNull(users.avatarPath),
-      ),
-    )
-    .returning({ id: users.id });
-
-  if (completed.length === 0) {
-    const [existing] = await admin
-      .select({ profileCompletedAt: users.profileCompletedAt })
-      .from(users)
-      .where(eq(users.id, auth.user.id));
-
-    if (!existing) throw NO_USER();
-    if (existing.profileCompletedAt) {
-      throw new AmityError(StatusCodes.CONFLICT, 'Profile has already been completed.');
-    }
-    throw new AmityError(
-      StatusCodes.BAD_REQUEST,
-      'Add a profile photo first.',
-      ErrorCode.AvatarRequired,
-    );
-  }
-
-  return getProfile(auth);
 }
 
 export async function editProfile(auth: AuthLocals, values: EditProfileRequest) {

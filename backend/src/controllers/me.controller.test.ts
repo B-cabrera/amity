@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { ErrorCode, type ProfileResponse } from '@amity/validation';
+import type { ProfileResponse } from '@amity/validation';
 import { createApp } from '../app.ts';
 import * as userRepo from '../repos/user.repo.ts';
-import { AmityError } from '../util/AmityError.ts';
 import { signedInAs } from '../../test/fakes.ts';
 
 vi.mock('../db/supabase.ts');
@@ -38,29 +37,6 @@ describe('/api/me', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(profile);
     expect(userRepo.getProfile).toHaveBeenCalledWith(callerAuth);
-  });
-
-  it('PUT /profile completes the caller’s profile with only the validated fields', async () => {
-    signedInAs('caller');
-    vi.mocked(userRepo.completeProfile).mockResolvedValue(profile);
-
-    const res = await asCaller(request(app).put('/api/me/profile')).send({
-      firstName: ' Sam ',
-      id: 'victim',
-      profileCompletedAt: '2020-01-01',
-    });
-
-    expect(res.status).toBe(200);
-    expect(userRepo.completeProfile).toHaveBeenCalledWith(callerAuth, { firstName: 'Sam' });
-  });
-
-  it('PUT /profile rejects an invalid body before reaching the repo', async () => {
-    signedInAs('caller');
-
-    const res = await asCaller(request(app).put('/api/me/profile')).send({ firstName: '' });
-
-    expect(res.status).toBe(400);
-    expect(userRepo.completeProfile).not.toHaveBeenCalled();
   });
 
   it('PATCH /profile edits the caller’s profile, and needs at least one field', async () => {
@@ -113,26 +89,5 @@ describe('/api/me', () => {
 
     expect(res.status).toBe(400);
     expect(userRepo.setAvatar).not.toHaveBeenCalled();
-  });
-
-  it('passes the repo’s errors and codes through as JSON', async () => {
-    signedInAs('caller');
-    vi.mocked(userRepo.completeProfile).mockRejectedValue(
-      new AmityError(400, 'Add a profile photo first.', ErrorCode.AvatarRequired),
-    );
-
-    const res = await asCaller(request(app).put('/api/me/profile')).send({ firstName: 'Sam' });
-
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ message: 'Add a profile photo first.', code: 'avatar_required' });
-  });
-
-  it('leaves the code out of errors that have none', async () => {
-    signedInAs('caller');
-    vi.mocked(userRepo.completeProfile).mockRejectedValue(new AmityError(409, 'Already done.'));
-
-    const res = await asCaller(request(app).put('/api/me/profile')).send({ firstName: 'Sam' });
-
-    expect(res.body).toEqual({ message: 'Already done.' });
   });
 });
