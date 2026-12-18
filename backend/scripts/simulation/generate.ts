@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import {
+  INTEREST_CATEGORIES,
+  STYLE_TRAITS as STYLE_TRAIT_SEED,
+} from '../../src/db/seed/catalog.ts';
 import type { Energy, Entrant, Gender } from '../../src/matching/types.ts';
 
 export type Rng = () => number;
@@ -30,31 +33,10 @@ export interface Interest {
   category: string;
 }
 
-const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-
-/** Reads categories ("### 🌲 Outdoors") and their "A · B · C" interest lines. */
-export function loadInterests(path: string): Interest[] {
-  const interests: Interest[] = [];
-  let category: string | undefined;
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const heading = line.match(/^###\s+\S+\s+(.+)$/);
-    if (heading) {
-      category = slugify(heading[1]);
-    } else if (category && line.includes(' · ')) {
-      for (const name of line.split(' · ')) {
-        interests.push({ slug: slugify(name), category });
-      }
-      category = undefined;
-    }
-  }
-  const slugs = new Set(interests.map((i) => i.slug));
-  if (slugs.size !== interests.length) throw new Error('Duplicate interest slugs in INTERESTS.md');
-  return interests;
-}
+/** Every seeded interest with its category, in catalog order. */
+export const CATALOG_INTERESTS: Interest[] = INTEREST_CATEGORIES.flatMap((category) =>
+  category.interests.map((interest) => ({ slug: interest.slug, category: category.slug })),
+);
 
 // Assumed beta demographics: friend apps tend to skew young and female.
 const AGE_BANDS: readonly (readonly [readonly [number, number], number])[] = [
@@ -72,19 +54,7 @@ const ENERGIES: readonly (readonly [Energy, number])[] = [
   ['warm_up', 25],
 ];
 
-const STYLE_TRAITS = [
-  'planner',
-  'spontaneous',
-  'night-owl',
-  'early-bird',
-  'homebody',
-  'always-out',
-  'funny',
-  'good-listener',
-  'competitive',
-  'creative',
-  'chill',
-];
+const STYLE_TRAITS = STYLE_TRAIT_SEED.map((trait) => trait.slug);
 
 const GENDERS = [
   ['woman', 55],

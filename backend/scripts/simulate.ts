@@ -1,5 +1,4 @@
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { configs, type ConfigName } from '../src/matching/config.ts';
 import {
   agesCompatible,
@@ -9,7 +8,7 @@ import {
   match,
 } from '../src/matching/matcher.ts';
 import type { Entrant, MatchConfig } from '../src/matching/types.ts';
-import { createRng, generateEntrants, loadInterests } from './simulation/generate.ts';
+import { CATALOG_INTERESTS, createRng, generateEntrants } from './simulation/generate.ts';
 
 const { values } = parseArgs({
   options: {
@@ -36,7 +35,7 @@ for (const name of configNames) {
   if (!(name in configs)) throw new Error(`Unknown config "${name}"`);
 }
 
-const interests = loadInterests(fileURLToPath(new URL('../../docs/INTERESTS.md', import.meta.url)));
+const interests = CATALOG_INTERESTS;
 
 type Reason = 'distance' | 'gender' | 'age' | 'no overlap' | 'taken / balance';
 
