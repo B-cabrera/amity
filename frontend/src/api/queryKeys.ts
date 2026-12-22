@@ -3,4 +3,5 @@ export const queryKeys = {
     all: ['me'],
     profile: ['me', 'profile'],
   },
+  catalog: ['catalog'],
 } as const;
