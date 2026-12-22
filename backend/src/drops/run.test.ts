@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
+import type { Database } from '../db/index.ts';
+import { nextDropRow, runDueDrops } from './run.ts';
+import { podsCloseAt } from './schedule.ts';
+
+// Thu Dec 24 2026, 7pm PST
+const DROP_AT = new Date('2026-12-25T03:00:00Z');
+const NOW = new Date('2026-12-25T03:05:00Z');
+const CLOSES_AT = podsCloseAt(DROP_AT);
+
+/** fakeDb, with transactions running their callback against the same fake. */
+function fakeJobDb(results: unknown[][]) {
+  const fake = fakeDb(results);
+  const db = new Proxy(fake.db as Record<string, unknown>, {
+    get: (target, prop) =>
+      prop === 'transaction'
+        ? (work: (tx: unknown) => Promise<unknown>) => work(fake.db)
+        : target[prop as string],
+  }) as unknown as Database;
+  return { ...fake, db };
+}
+
+const readyUser = (id: string) => ({
+  id,
+  birthdate: '1998-06-01',
+  gender: 'woman',
+  openToGenders: ['woman', 'man', 'nonbinary'],
+  energy: 'in_between',
+  neighborhood: 'ballard',
+  profileCompletedAt: new Date('2026-12-01T00:00:00Z'),
+});
+
+const catalogRows = [
+  [{ id: 1, slug: 'hiking', name: 'Hiking' }],
+  [{ slug: 'outdoors', name: 'Outdoors' }],
+  [{ slug: 'planner', name: 'Planner' }],
+];
+
+const loadRows = (userIds: string[]) => [
+  userIds.map(readyUser),
+  userIds.map((userId) => ({ userId, slug: 'hiking', category: 'outdoors' })),
+  [],
+  [],
+  [],
+  ...catalogRows,
+];
+
+const methodsOf = (queries: { method: string }[][]) => queries.map((q) => q[0].method);
+
+describe('nextDropRow', () => {
+  it('schedules the following Thursday and closes its pods an hour before the one after', () => {
+    expect(nextDropRow(DROP_AT)).toEqual({
+      scheduledAt: new Date('2027-01-01T03:00:00Z'),
+      podsCloseAt: new Date('2027-01-08T02:00:00Z'),
+    });
+  });
+});
+
+describe('runDueDrops', () => {
+  it('runs a due drop, saves its pod and schedules the next drop', async () => {
+    const { db, queries, argsOf } = fakeJobDb([
+      [{ id: 'drop-1' }], // due drops
+      [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }], // locked row
+      ...loadRows(['u1', 'u2', 'u3']),
+      [], // drop_entries
+      [], // conversations
+      [], // pods
+      [], // pod_members
+      [], // conversation_members
+      [], // pod_interests
+      [], // complete the drop
+      [], // next drop
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }], // pending drop
+    ]);
+
+    const summary = await runDueDrops(NOW, db);
+
+    expect(summary).toEqual({
+      drops: [
+        {
+          dropId: 'drop-1',
+          scheduledAt: DROP_AT,
+          status: 'completed',
+          stats: expect.objectContaining({ entrants: 3, matched: 3, unmatched: 0 }),
+        },
+      ],
+      nextDropAt: new Date('2027-01-01T03:00:00Z'),
+    });
+
+    // the due-drop query and the row lock
+    expect(toSqlText(argsOf(0, 'where')![0])).toMatch(
+      /"scheduled_at" <= \$1 and "drops"."completed_at" is null/,
+    );
+    expect(argsOf(1, 'for')).toEqual(['update', { skipLocked: true }]);
+
+    const writes = queries.slice(10);
+    expect(methodsOf(writes)).toEqual([
+      'insert',
+      'insert',
+      'insert',
+      'insert',
+      'insert',
+      'insert',
+      'update',
+      'insert',
+      'select',
+    ]);
+
+    const values = (index: number) => argsOf(10 + index, 'values')![0] as Record<string, unknown>[];
+    expect(values(0)).toHaveLength(3);
+    expect(values(0)[0]).toMatchObject({ dropId: 'drop-1', status: 'matched', priority: 0 });
+
+    const [conversation] = values(1);
+    expect(conversation.kind).toBe('pod');
+    expect(values(2)).toEqual([
+      expect.objectContaining({
+        dropId: 'drop-1',
+        conversationId: conversation.id,
+        city: 'Seattle',
+        pass: 3,
+        headline: 'You all like Hiking!',
+        closesAt: CLOSES_AT,
+      }),
+    ]);
+    expect(
+      values(3)
+        .map((m) => m.userId)
+        .sort(),
+    ).toEqual(['u1', 'u2', 'u3']);
+    expect(values(4).every((m) => m.conversationId === conversation.id)).toBe(true);
+    expect(values(5)).toEqual([{ podId: values(2)[0].id, interestId: 1 }]);
+
+    expect(argsOf(16, 'set')![0]).toEqual({
+      completedAt: NOW,
+      stats: expect.objectContaining({ entrants: 3 }),
+    });
+    expect(argsOf(17, 'values')![0]).toEqual(nextDropRow(DROP_AT));
+    expect(argsOf(17, 'onConflictDoNothing')).toBeDefined();
+  });
+
+  it('records an unmatched entrant without creating pods', async () => {
+    const { db, queries, argsOf } = fakeJobDb([
+      [{ id: 'drop-1' }],
+      [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }],
+      ...loadRows(['u1']),
+      [], // drop_entries
+      [], // complete the drop
+      [], // next drop
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
+    ]);
+
+    const summary = await runDueDrops(NOW, db);
+
+    expect(summary.drops[0]).toMatchObject({ stats: { entrants: 1, matched: 0, unmatched: 1 } });
+    expect(methodsOf(queries.slice(10))).toEqual(['insert', 'update', 'insert', 'select']);
+    expect(argsOf(10, 'values')![0]).toEqual([
+      expect.objectContaining({ userId: 'u1', status: 'unmatched' }),
+    ]);
+  });
+
+  it('skips a drop another run has locked or finished', async () => {
+    const { db, queries } = fakeJobDb([
+      [{ id: 'drop-1' }],
+      [], // the row lock is taken
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
+    ]);
+
+    const summary = await runDueDrops(NOW, db);
+
+    expect(summary.drops).toEqual([{ dropId: 'drop-1', status: 'skipped' }]);
+    expect(methodsOf(queries)).toEqual(['select', 'select', 'select']);
+  });
+
+  it('creates the next drop from now when none is pending', async () => {
+    const { db, argsOf } = fakeJobDb([
+      [], // nothing due
+      [], // nothing pending
+      [], // insert
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
+    ]);
+
+    const summary = await runDueDrops(NOW, db);
+
+    expect(argsOf(2, 'values')![0]).toEqual(nextDropRow(NOW));
+    expect(argsOf(2, 'onConflictDoNothing')).toBeDefined();
+    expect(summary).toEqual({ drops: [], nextDropAt: new Date('2027-01-01T03:00:00Z') });
+  });
+
+  it('leaves an existing pending drop alone', async () => {
+    const { db, queries } = fakeJobDb([[], [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }]]);
+
+    await runDueDrops(NOW, db);
+
+    expect(methodsOf(queries)).toEqual(['select', 'select']);
+  });
+});
