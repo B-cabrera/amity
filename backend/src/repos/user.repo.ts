@@ -13,12 +13,8 @@ import type { AuthLocals } from '../middlewares/auth.guard.ts';
 import { AmityError } from '../util/AmityError.ts';
 import { onboardingStepFor } from './onboarding.ts';
 import { getLogger } from '../logger.ts';
-import {
-  isOwnAvatarPath,
-  MEDIA_BUCKET,
-  newAvatarPath,
-  SIGNED_URL_TTL_SECONDS,
-} from '../util/storage.ts';
+import { signAvatar } from '../util/avatar.ts';
+import { isOwnAvatarPath, MEDIA_BUCKET, newAvatarPath } from '../util/storage.ts';
 
 const LOGGER = getLogger('user.repo.ts');
 
@@ -64,9 +60,7 @@ export async function getProfile(auth: AuthLocals): Promise<ProfileResponse> {
     id: row.id,
     firstName: row.firstName,
     bio: row.bio,
-    avatar: row.avatarPath
-      ? { url: await signAvatarUrl(auth, row.avatarPath), cacheKey: row.avatarPath }
-      : null,
+    avatar: row.avatarPath ? await signAvatar(auth, row.avatarPath) : null,
     birthdate: row.birthdate,
     gender: row.gender,
     genderSelfDescribed: row.genderSelfDescribed,
@@ -145,14 +139,4 @@ export async function setAvatar(auth: AuthLocals, { path }: SetAvatarRequest) {
   }
 
   return getProfile(auth);
-}
-
-async function signAvatarUrl(auth: AuthLocals, path: string) {
-  const { data, error } = await createUserClient(auth.accessToken)
-    .storage.from(MEDIA_BUCKET)
-    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
-
-  if (error) throw new Error(`Could not sign avatar URL: ${error.message}`);
-
-  return data.signedUrl;
 }
