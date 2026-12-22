@@ -10,6 +10,8 @@ import {
 } from '../controllers/me.controller.ts';
 import { getCatalog, saveMyInterests, saveMyTraits } from '../controllers/interests.controller.ts';
 import { saveMyLocation } from '../controllers/location.controller.ts';
+import { getMyHome } from '../controllers/home.controller.ts';
+import { listMessages, sendMessage } from '../controllers/conversations.controller.ts';
 import { mount } from './endpoint.ts';
 
 export function createApiRouter() {
@@ -28,8 +30,12 @@ export function createApiRouter() {
   mount(router, api.me.saveInterests, saveMyInterests);
   mount(router, api.me.saveTraits, saveMyTraits);
   mount(router, api.me.saveLocation, saveMyLocation);
+  mount(router, api.me.getHome, getMyHome);
 
   mount(router, api.catalog.get, getCatalog);
+
+  mount(router, api.conversations.listMessages, listMessages);
+  mount(router, api.conversations.sendMessage, sendMessage);
 
   return router;
 }

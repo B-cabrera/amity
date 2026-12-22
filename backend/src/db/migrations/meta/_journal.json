@@ -29,6 +29,13 @@
       "when": 1797443714318,
       "tag": "0003_profile_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797903715895,
+      "tag": "0004_pods_chat",
+      "breakpoints": true
     }
   ]
 }
