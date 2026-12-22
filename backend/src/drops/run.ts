@@ -2,7 +2,7 @@
  * The drop job. Isolated from Express so a cron runner can call runDueDrops on its own. Writes use
  * the admin connection (no RLS).
  */
-import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import { admin, type Database, type Transaction } from '../db/index.ts';
 import {
   conversationMembers,
@@ -27,6 +27,12 @@ import { planDrop, type Catalog, type DropPlan } from './plan.ts';
 import { nextDropAt, podsCloseAt } from './schedule.ts';
 
 export const DROP_CONFIG: MatchConfig = configs.original;
+
+/**
+ * Transaction-scoped advisory lock key: only one drop runs at a time, so two overlapping job runs
+ * working on different overdue drops can't place the same user in two pods.
+ */
+const DROP_JOB_LOCK = 4_242_001;
 
 type Db = Pick<Database, 'select' | 'insert' | 'update' | 'selectDistinctOn'>;
 
@@ -162,17 +168,28 @@ export type DropOutcome =
   | { dropId: string; status: 'skipped' };
 
 /**
- * Runs one drop in its own transaction. The row lock (skip locked) means an overlapping run skips
- * a drop another run is working on, and the completed_at check means a finished drop never reruns.
+ * Runs one drop in its own transaction. The advisory lock means only one drop runs at a time; the
+ * row lock and the completed_at check mean a finished drop never reruns.
  */
 export async function runDrop(db: Pick<Database, 'transaction'>, dropId: string, now: Date) {
   return db.transaction(async (tx: Transaction): Promise<DropOutcome> => {
+    const [lock] = (await tx.execute(
+      sql`select pg_try_advisory_xact_lock(${DROP_JOB_LOCK}) as locked`,
+    )) as unknown as { locked: boolean }[];
+    if (!lock?.locked) return { dropId, status: 'skipped' };
+
     const [drop] = await tx
       .select({ id: drops.id, scheduledAt: drops.scheduledAt, podsCloseAt: drops.podsCloseAt })
       .from(drops)
       .where(and(eq(drops.id, dropId), isNull(drops.completedAt)))
       .for('update', { skipLocked: true });
     if (!drop) return { dropId, status: 'skipped' };
+
+    // Pods close before the next drop. M3 adds the reveal; until then this frees their members.
+    await tx
+      .update(pods)
+      .set({ status: 'closed' })
+      .where(and(eq(pods.status, 'active'), lte(pods.closesAt, drop.scheduledAt)));
 
     const plan = await planDropAt(tx, drop.scheduledAt);
     await saveDrop(tx, drop, plan, now);

@@ -61,7 +61,9 @@ describe('runDueDrops', () => {
   it('runs a due drop, saves its pod and schedules the next drop', async () => {
     const { db, queries, argsOf } = fakeJobDb([
       [{ id: 'drop-1' }], // due drops
+      [{ locked: true }], // advisory lock
       [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }], // locked row
+      [], // close expired pods
       ...loadRows(['u1', 'u2', 'u3']),
       [], // drop_entries
       [], // conversations
@@ -92,9 +94,15 @@ describe('runDueDrops', () => {
     expect(toSqlText(argsOf(0, 'where')![0])).toMatch(
       /"scheduled_at" <= \$1 and "drops"."completed_at" is null/,
     );
-    expect(argsOf(1, 'for')).toEqual(['update', { skipLocked: true }]);
+    expect(argsOf(2, 'for')).toEqual(['update', { skipLocked: true }]);
 
-    const writes = queries.slice(10);
+    // expired pods close before the drop loads who is free
+    expect(argsOf(3, 'set')![0]).toEqual({ status: 'closed' });
+    expect(toSqlText(argsOf(3, 'where')![0])).toMatch(
+      /"pods"."status" = \$1 and "pods"."closes_at" <= \$2/,
+    );
+
+    const writes = queries.slice(12);
     expect(methodsOf(writes)).toEqual([
       'insert',
       'insert',
@@ -107,7 +115,7 @@ describe('runDueDrops', () => {
       'select',
     ]);
 
-    const values = (index: number) => argsOf(10 + index, 'values')![0] as Record<string, unknown>[];
+    const values = (index: number) => argsOf(12 + index, 'values')![0] as Record<string, unknown>[];
     expect(values(0)).toHaveLength(3);
     expect(values(0)[0]).toMatchObject({ dropId: 'drop-1', status: 'matched', priority: 0 });
 
@@ -131,18 +139,20 @@ describe('runDueDrops', () => {
     expect(values(4).every((m) => m.conversationId === conversation.id)).toBe(true);
     expect(values(5)).toEqual([{ podId: values(2)[0].id, interestId: 1 }]);
 
-    expect(argsOf(16, 'set')![0]).toEqual({
+    expect(argsOf(18, 'set')![0]).toEqual({
       completedAt: NOW,
       stats: expect.objectContaining({ entrants: 3 }),
     });
-    expect(argsOf(17, 'values')![0]).toEqual(nextDropRow(DROP_AT));
-    expect(argsOf(17, 'onConflictDoNothing')).toBeDefined();
+    expect(argsOf(19, 'values')![0]).toEqual(nextDropRow(DROP_AT));
+    expect(argsOf(19, 'onConflictDoNothing')).toBeDefined();
   });
 
   it('records an unmatched entrant without creating pods', async () => {
     const { db, queries, argsOf } = fakeJobDb([
       [{ id: 'drop-1' }],
+      [{ locked: true }],
       [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }],
+      [],
       ...loadRows(['u1']),
       [], // drop_entries
       [], // complete the drop
@@ -153,8 +163,8 @@ describe('runDueDrops', () => {
     const summary = await runDueDrops(NOW, db);
 
     expect(summary.drops[0]).toMatchObject({ stats: { entrants: 1, matched: 0, unmatched: 1 } });
-    expect(methodsOf(queries.slice(10))).toEqual(['insert', 'update', 'insert', 'select']);
-    expect(argsOf(10, 'values')![0]).toEqual([
+    expect(methodsOf(queries.slice(12))).toEqual(['insert', 'update', 'insert', 'select']);
+    expect(argsOf(12, 'values')![0]).toEqual([
       expect.objectContaining({ userId: 'u1', status: 'unmatched' }),
     ]);
   });
@@ -162,6 +172,7 @@ describe('runDueDrops', () => {
   it('skips a drop another run has locked or finished', async () => {
     const { db, queries } = fakeJobDb([
       [{ id: 'drop-1' }],
+      [{ locked: true }],
       [], // the row lock is taken
       [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
     ]);
@@ -169,7 +180,20 @@ describe('runDueDrops', () => {
     const summary = await runDueDrops(NOW, db);
 
     expect(summary.drops).toEqual([{ dropId: 'drop-1', status: 'skipped' }]);
-    expect(methodsOf(queries)).toEqual(['select', 'select', 'select']);
+    expect(methodsOf(queries)).toEqual(['select', 'execute', 'select', 'select']);
+  });
+
+  it('skips while another drop holds the job lock, writing nothing', async () => {
+    const { db, queries } = fakeJobDb([
+      [{ id: 'drop-1' }],
+      [{ locked: false }],
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
+    ]);
+
+    const summary = await runDueDrops(NOW, db);
+
+    expect(summary.drops).toEqual([{ dropId: 'drop-1', status: 'skipped' }]);
+    expect(methodsOf(queries)).toEqual(['select', 'execute', 'select']);
   });
 
   it('creates the next drop from now when none is pending', async () => {
