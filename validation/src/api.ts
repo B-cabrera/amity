@@ -10,6 +10,8 @@ import {
   saveTraitsSchema,
 } from './onboarding.schema.ts';
 import type { CatalogResponse } from './onboarding.schema.ts';
+import { sendMessageSchema } from './pods.schema.ts';
+import type { HomeResponse, Message, MessagesPage } from './pods.schema.ts';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -37,6 +39,37 @@ export type BodyOf<E> = E extends { body: infer Schema extends z.ZodType }
 export type ParsedBodyOf<E> = E extends { body: infer Schema extends z.ZodType }
   ? z.output<Schema>
   : undefined;
+
+type PathParamNames<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
+  ? Name | PathParamNames<`/${Rest}`>
+  : Path extends `${string}:${infer Name}`
+    ? Name
+    : never;
+
+export type PathParams<E extends Endpoint> = Record<PathParamNames<E['path']>, string | number>;
+
+/**
+ * Fills in an endpoint's `:params` (and an optional query string) for one request:
+ * `call(withPath(api.conversations.listMessages, { conversationId }, { before }))`.
+ */
+export function withPath<E extends Endpoint>(
+  endpoint: E,
+  params: PathParams<E>,
+  query: Record<string, string | number | undefined> = {},
+): E {
+  const path = endpoint.path.replace(/:(\w+)/g, (_, name: string) => {
+    const value = (params as Record<string, string | number | undefined>)[name];
+    if (value === undefined) throw new Error(`Missing path param ${name} for ${endpoint.path}`);
+    return encodeURIComponent(String(value));
+  });
+  const search = new URLSearchParams(
+    Object.entries(query).flatMap(([key, value]) =>
+      value === undefined ? [] : [[key, String(value)] as [string, string]],
+    ),
+  ).toString();
+
+  return { ...endpoint, path: (search ? `${path}?${search}` : path) as E['path'] };
+}
 
 export const API_PREFIX = '/api';
 
@@ -112,6 +145,27 @@ export const api = {
       method: 'PUT',
       path: '/me/location',
       body: saveLocationSchema,
+      protected: true,
+    }),
+    /** The current pod, the next drop and whether the last drop placed the caller. */
+    getHome: endpoint<HomeResponse>()({
+      method: 'GET',
+      path: '/me/home',
+      protected: true,
+    }),
+  },
+  conversations: {
+    /** Query: `before` (a message id) for older pages. Members only; others get 404. */
+    listMessages: endpoint<MessagesPage>()({
+      method: 'GET',
+      path: '/conversations/:conversationId/messages',
+      protected: true,
+    }),
+    /** Idempotent per clientId: a retry returns the message already saved. */
+    sendMessage: endpoint<Message>()({
+      method: 'POST',
+      path: '/conversations/:conversationId/messages',
+      body: sendMessageSchema,
       protected: true,
     }),
   },
