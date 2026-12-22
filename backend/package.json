@@ -9,6 +9,7 @@
     "db:migrate": "drizzle-kit migrate",
     "simulate": "tsx scripts/simulate.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "drop": "tsx scripts/drop.ts",
     "test": "vitest run",
     "typecheck": "tsc",
     "test:watch": "vitest"
