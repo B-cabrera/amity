@@ -1,24 +1,19 @@
-import { and, asc, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
-import { ageOn, type HomeResponse, type Pod, type Podmate } from '@amity/validation';
-import { admin, dbAs } from '../db/index.ts';
+import { and, asc, desc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
+import type { EndedPod, HomeResponse, Pod } from '@amity/validation';
+import { dbAs, type Transaction } from '../db/index.ts';
 import {
+  connectionPicks,
   dropEntries,
   drops,
   interests,
+  linkupCheckins,
   podInterests,
   podMembers,
   pods,
-  traits,
-  userInterests,
-  users,
-  userTraits,
 } from '../db/schema.ts';
 import { nextDropAt } from '../drops/schedule.ts';
-import { getLogger } from '../logger.ts';
 import type { AuthLocals } from '../middlewares/auth.guard.ts';
-import { signAvatar } from '../util/avatar.ts';
-
-const LOGGER = getLogger('home.repo.ts');
+import { podmates } from './podmates.ts';
 
 type ActivePod = {
   id: string;
@@ -30,14 +25,18 @@ type ActivePod = {
   introPostedAt: Date | null;
   members: { userId: string; introPostedAt: Date | null }[];
   commonInterests: string[];
+  picks: string[];
 };
+
+/** How long after a pod ends it stays on home as the reveal and check-in. */
+const ENDED_POD_DAYS = 7;
 
 /** The caller's current pod, the next drop, and whether the last drop left the caller out. */
 export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
   const now = new Date();
 
   // everything here is read as the caller, so row-level security is what proves they're in the pod
-  const { activePod, nextDrop, lastEntryStatus } = await dbAs(auth).rls(async (tx) => {
+  const { activePod, nextDrop, lastEntryStatus, lastPod } = await dbAs(auth).rls(async (tx) => {
     const [membership] = await tx
       .select({
         id: pods.id,
@@ -82,6 +81,7 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
         activePod: null,
         nextDrop: upcoming?.scheduledAt,
         lastEntryStatus: lastEntry?.status,
+        lastPod: await findLastPod(tx, auth, now),
       };
     }
 
@@ -97,19 +97,79 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
       .where(eq(podInterests.podId, membership.id))
       .orderBy(asc(interests.slug));
 
+    const picks = await tx
+      .select({ pickedId: connectionPicks.pickedId })
+      .from(connectionPicks)
+      .where(
+        and(eq(connectionPicks.podId, membership.id), eq(connectionPicks.pickerId, auth.user.id)),
+      )
+      .orderBy(asc(connectionPicks.createdAt), asc(connectionPicks.pickedId));
+
     const activePod: ActivePod = {
       ...membership,
       members,
       commonInterests: common.map((interest) => interest.slug),
+      picks: picks.map((pick) => pick.pickedId),
     };
-    return { activePod, nextDrop: upcoming?.scheduledAt, lastEntryStatus: undefined };
+    return {
+      activePod,
+      nextDrop: upcoming?.scheduledAt,
+      lastEntryStatus: undefined,
+      lastPod: null,
+    };
   });
 
   return {
     pod: activePod && (await toPod(auth, activePod, now)),
     nextDropAt: (nextDrop ?? nextDropAt(now)).toISOString(),
     unmatchedLastDrop: activePod === null && lastEntryStatus === 'unmatched',
-    lastPod: null,
+    lastPod,
+  };
+}
+
+/**
+ * The caller's latest pod that dissolved or closed in the past week and that they didn't leave:
+ * what home shows between pods, as the reveal and check-in.
+ */
+async function findLastPod(tx: Transaction, auth: AuthLocals, now: Date): Promise<EndedPod | null> {
+  const since = new Date(now.getTime() - ENDED_POD_DAYS * 24 * 60 * 60 * 1000);
+  const [ended] = await tx
+    .select({
+      id: pods.id,
+      status: pods.status,
+      dissolveReason: pods.dissolveReason,
+      endedAt: pods.endedAt,
+      revealedAt: pods.revealedAt,
+      introPostedAt: podMembers.introPostedAt,
+    })
+    .from(podMembers)
+    .innerJoin(pods, eq(pods.id, podMembers.podId))
+    .where(
+      and(
+        eq(podMembers.userId, auth.user.id),
+        isNull(podMembers.leftAt),
+        inArray(pods.status, ['dissolved', 'closed']),
+        gte(pods.endedAt, since),
+      ),
+    )
+    .orderBy(desc(pods.endedAt))
+    .limit(1);
+  // the status filter above leaves only ended pods; endedAt is set whenever one ends
+  if (!ended?.endedAt || ended.status === 'active') return null;
+
+  const [checkin] = await tx
+    .select({ answer: linkupCheckins.answer })
+    .from(linkupCheckins)
+    .where(and(eq(linkupCheckins.podId, ended.id), eq(linkupCheckins.userId, auth.user.id)));
+
+  return {
+    id: ended.id,
+    status: ended.status,
+    dissolveReason: ended.dissolveReason,
+    endedAt: ended.endedAt.toISOString(),
+    revealed: ended.revealedAt !== null,
+    canCheckIn: ended.status === 'closed' && ended.introPostedAt !== null,
+    checkinAnswer: checkin?.answer ?? null,
   };
 }
 
@@ -123,7 +183,7 @@ async function toPod(auth: AuthLocals, pod: ActivePod, now: Date): Promise<Pod> 
     introPrompt: pod.introPrompt,
     introDeadline: pod.introDeadline.toISOString(),
     introPosted: pod.introPostedAt !== null,
-    picks: [],
+    picks: pod.picks,
     members: (
       await podmates(
         auth,
@@ -135,76 +195,4 @@ async function toPod(auth: AuthLocals, pod: ActivePod, now: Date): Promise<Pod> 
       introPosted: pod.members.some((m) => m.userId === podmate.id && m.introPostedAt !== null),
     })),
   };
-}
-
-/**
- * Members' public profiles. Users can only read their own row, so these go through `admin`, which
- * is why the ids must come from a membership the caller already proved and only the fields podmates
- * may see are selected: never gender, energy, neighborhood, phone or birthdate itself.
- */
-async function podmates(auth: AuthLocals, memberIds: string[], now: Date): Promise<Podmate[]> {
-  const profiles = await admin
-    .select({
-      id: users.id,
-      firstName: users.firstName,
-      bio: users.bio,
-      avatarPath: users.avatarPath,
-      birthdate: users.birthdate,
-    })
-    .from(users)
-    .where(inArray(users.id, memberIds));
-  const interestRows = await admin
-    .select({ userId: userInterests.userId, slug: interests.slug })
-    .from(userInterests)
-    .innerJoin(interests, eq(interests.id, userInterests.interestId))
-    .where(inArray(userInterests.userId, memberIds))
-    .orderBy(asc(interests.slug));
-  const traitRows = await admin
-    .select({ userId: userTraits.userId, slug: traits.slug })
-    .from(userTraits)
-    .innerJoin(traits, eq(traits.id, userTraits.traitId))
-    .where(inArray(userTraits.userId, memberIds))
-    .orderBy(asc(traits.slug));
-
-  const slugsByUser = (rows: { userId: string; slug: string }[]) => {
-    const byUser = new Map<string, string[]>();
-    for (const { userId, slug } of rows) byUser.set(userId, [...(byUser.get(userId) ?? []), slug]);
-    return byUser;
-  };
-  const interestsByUser = slugsByUser(interestRows);
-  const traitsByUser = slugsByUser(traitRows);
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-
-  const result: Podmate[] = [];
-  for (const id of memberIds) {
-    const profile = profileById.get(id);
-    if (!profile?.firstName || !profile.birthdate) {
-      // pods are only formed from finished profiles, so this shouldn't happen
-      LOGGER.warn(`Pod member ${id} has no name or birthdate, so they are left out`);
-      continue;
-    }
-
-    result.push({
-      id,
-      firstName: profile.firstName,
-      avatar: await avatarOf(auth, profile.avatarPath),
-      age: ageOn(profile.birthdate, now),
-      bio: profile.bio,
-      interests: interestsByUser.get(id) ?? [],
-      traits: traitsByUser.get(id) ?? [],
-    });
-  }
-  return result;
-}
-
-/** A photo that can't be signed shouldn't take the whole home screen down with it. */
-async function avatarOf(auth: AuthLocals, path: string | null) {
-  if (!path) return null;
-
-  try {
-    return await signAvatar(auth, path);
-  } catch (error) {
-    LOGGER.warn(`${error instanceof Error ? error.message : error} (${path})`);
-    return null;
-  }
 }

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
 import type { User } from '@supabase/supabase-js';
 import { getHome } from './home.repo.ts';
 import * as avatar from '../util/avatar.ts';
@@ -55,7 +57,7 @@ const useAdmin = (...results: unknown[][]) => {
 };
 
 /** The caller's pod with Sam (the caller) and Alex in it, and the profile rows that go with it. */
-const withPod = (upcoming: unknown[] = []) => {
+const withPod = (upcoming: unknown[] = [], picks: unknown[] = []) => {
   useRls(
     [membership],
     upcoming,
@@ -64,6 +66,7 @@ const withPod = (upcoming: unknown[] = []) => {
       { userId: 'user-456', introPostedAt: null },
     ],
     [{ slug: 'coffee' }, { slug: 'hiking' }],
+    picks,
   );
   useAdmin(
     [alex, sam],
@@ -133,6 +136,34 @@ describe('getHome with an active pod', () => {
     expect(home.unmatchedLastDrop).toBe(false);
   });
 
+  it('returns the caller’s picks in the order they were made', async () => {
+    withPod([], [{ pickedId: 'user-456' }, { pickedId: 'user-789' }]);
+
+    expect((await getHome(auth)).pod?.picks).toEqual(['user-456', 'user-789']);
+  });
+
+  it('has no picks before the caller picks anyone', async () => {
+    withPod();
+
+    expect((await getHome(auth)).pod?.picks).toEqual([]);
+  });
+
+  it('reads only the picks the caller made in this pod', async () => {
+    withPod();
+
+    await getHome(auth);
+
+    expect(toSqlText(rls.argsOf(4, 'where')?.[0])).toBe(
+      '("connection_picks"."pod_id" = $1 and "connection_picks"."picker_id" = $2)',
+    );
+  });
+
+  it('is not given an ended pod, since the caller is in an active one', async () => {
+    withPod();
+
+    expect((await getHome(auth)).lastPod).toBeNull();
+  });
+
   it('lists members in the pod’s order, not the order the profiles come back in', async () => {
     withPod();
 
@@ -191,7 +222,7 @@ describe('getHome with an active pod', () => {
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe('"users"."id" in ($1, $2)');
     expect(toSqlText(admin.argsOf(1, 'where')?.[0])).toBe('"user_interests"."user_id" in ($1, $2)');
     expect(toSqlText(admin.argsOf(2, 'where')?.[0])).toBe('"user_traits"."user_id" in ($1, $2)');
-    expect(rls.queries).toHaveLength(4);
+    expect(rls.queries).toHaveLength(5);
     expect(admin.queries).toHaveLength(3);
   });
 
@@ -220,8 +251,8 @@ describe('getHome with an active pod', () => {
     const home = await getHome(auth);
 
     expect(home.unmatchedLastDrop).toBe(false);
-    // membership, next drop, members, common interests: no drop entry query
-    expect(rls.queries).toHaveLength(4);
+    // membership, next drop, members, common interests, picks: no drop entry or ended pod query
+    expect(rls.queries).toHaveLength(5);
   });
 });
 
@@ -298,5 +329,97 @@ describe('getHome next drop', () => {
     withPod();
 
     expect((await getHome(auth)).nextDropAt).toBe(COMPUTED_DROP);
+  });
+});
+
+describe('getHome lastPod', () => {
+  const ended = {
+    id: 'pod-0',
+    status: 'closed' as const,
+    dissolveReason: null,
+    endedAt: new Date('2026-12-20T02:00:00Z'),
+    revealedAt: new Date('2026-12-20T02:05:00Z'),
+    introPostedAt: new Date('2026-12-15T04:00:00Z'),
+  };
+  // membership, next drop, last drop entry, ended pod, check-in
+  const withEnded = (pod: object, checkin: unknown[] = []) => useRls([], [], [], [pod], checkin);
+
+  it('is the caller’s pod that closed in the past week', async () => {
+    withEnded(ended, [{ answer: 'planning' }]);
+
+    expect((await getHome(auth)).lastPod).toEqual({
+      id: 'pod-0',
+      status: 'closed',
+      dissolveReason: null,
+      endedAt: '2026-12-20T02:00:00.000Z',
+      revealed: true,
+      canCheckIn: true,
+      checkinAnswer: 'planning',
+    });
+  });
+
+  it('is not revealed until the job has worked the reveal out', async () => {
+    withEnded({ ...ended, revealedAt: null });
+
+    expect((await getHome(auth)).lastPod).toMatchObject({ revealed: false, canCheckIn: true });
+  });
+
+  it('has no check-in answer until the caller gives one', async () => {
+    withEnded(ended);
+
+    expect((await getHome(auth)).lastPod?.checkinAnswer).toBeNull();
+  });
+
+  it('is a dissolved pod with its reason, and offers no check-in', async () => {
+    withEnded({ ...ended, status: 'dissolved', dissolveReason: 'few_intros' });
+
+    expect((await getHome(auth)).lastPod).toMatchObject({
+      status: 'dissolved',
+      dissolveReason: 'few_intros',
+      canCheckIn: false,
+    });
+  });
+
+  it('offers no check-in to someone who never posted their intro', async () => {
+    withEnded({ ...ended, introPostedAt: null });
+
+    expect((await getHome(auth)).lastPod).toMatchObject({ canCheckIn: false });
+  });
+
+  it('is the most recently ended pod the caller did not leave, from the last 7 days', async () => {
+    withEnded(ended);
+
+    await getHome(auth);
+
+    expect(toSqlText(rls.argsOf(3, 'where')?.[0])).toBe(
+      '("pod_members"."user_id" = $1 and "pod_members"."left_at" is null and "pods"."status" in ($2, $3) and "pods"."ended_at" >= $4)',
+    );
+    // exactly 7 days before now
+    const { params } = new PgDialect({ casing: 'snake_case' }).sqlToQuery(
+      rls.argsOf(3, 'where')?.[0] as SQL,
+    );
+    expect(params.at(-1)).toBe('2026-12-14T18:00:00.000Z');
+    expect(toSqlText(rls.argsOf(3, 'orderBy')?.[0])).toBe('"pods"."ended_at" desc');
+    expect(rls.argsOf(3, 'limit')).toEqual([1]);
+  });
+
+  it('reads the caller’s own check-in for that pod', async () => {
+    withEnded(ended);
+
+    await getHome(auth);
+
+    expect(toSqlText(rls.argsOf(4, 'where')?.[0])).toBe(
+      '("linkup_checkins"."pod_id" = $1 and "linkup_checkins"."user_id" = $2)',
+    );
+  });
+
+  it('is null when no pod ended in the past week', async () => {
+    useRls([], [], [], [], []);
+
+    const home = await getHome(auth);
+
+    expect(home.lastPod).toBeNull();
+    // no check-in lookup without an ended pod
+    expect(rls.queries).toHaveLength(4);
   });
 });
