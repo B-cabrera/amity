@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 
 import { DropCountdown } from './DropCountdown';
+import { EndedPodCard } from './EndedPodCard';
 import { interestNames, selectHomeView } from './homeView';
 import { PodCard } from './PodCard';
 
@@ -25,9 +26,10 @@ export function HomeScreen() {
   const view = selectHomeView(profile, home);
 
   // a countdown that has run out asks again every so often; don't cancel a fetch already running
-  const refetchHome = () => {
-    void home.refetch({ cancelRefetch: false });
-  };
+  const { refetch: refetchHomeQuery } = home;
+  const refetchHome = useCallback(() => {
+    void refetchHomeQuery({ cancelRefetch: false });
+  }, [refetchHomeQuery]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -91,6 +93,19 @@ export function HomeScreen() {
             }
             onClosed={refetchHome}
           />
+        ) : null}
+
+        {view.kind === 'ended' ? (
+          <View className="gap-6">
+            <EndedPodCard
+              lastPod={view.lastPod}
+              onSeeReveal={() =>
+                router.push({ pathname: '/reveal/[podId]', params: { podId: view.lastPod.id } })
+              }
+              onRefresh={refetchHome}
+            />
+            <DropCountdown nextDropAt={view.nextDropAt} onElapsed={refetchHome} />
+          </View>
         ) : null}
 
         {view.kind === 'unmatched' ? (

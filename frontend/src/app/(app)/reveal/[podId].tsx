@@ -1,12 +1,8 @@
-import { View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 
-import { Text } from '@/components/ui/text';
+import { RevealScreen } from '@/features/reveal/RevealScreen';
 
-// Placeholder so links to this route type-check; the reveal screen replaces it.
 export default function Reveal() {
-  return (
-    <View className="flex-1 items-center justify-center bg-background p-6">
-      <Text className="text-muted-foreground">Your reveal is coming soon.</Text>
-    </View>
-  );
+  const { podId } = useLocalSearchParams<{ podId: string }>();
+  return <RevealScreen podId={podId} />;
 }
