@@ -50,3 +50,6 @@ export function fakeDb(results: unknown[][] = []) {
 const dialect = new PgDialect({ casing: 'snake_case' });
 
 export const toSqlText = (condition: unknown) => dialect.sqlToQuery(condition as SQL).sql;
+
+/** The params a condition sends to Postgres, after drizzle's column encoders run. */
+export const toSqlParams = (condition: unknown) => dialect.sqlToQuery(condition as SQL).params;

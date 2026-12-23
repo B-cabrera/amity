@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { StatusCodes } from 'http-status-codes';
 import {
   ErrorCode,
@@ -56,10 +56,12 @@ type Membership = NonNullable<Awaited<ReturnType<typeof findMembership>>>;
 /**
  * Holds a share lock on the pod row while it's still active and open, for the writes below. The job
  * that ends a pod takes this row `for update` before it reads intros and picks for the reveal, so a
- * write either lands before the reveal reads it or waits and then finds the pod ended.
+ * write either lands before the reveal reads it or waits and then finds the pod ended. The
+ * comparisons go through drizzle operators so `now` is encoded by the column; a bare Date in a
+ * `sql` template is sent as `Date.toString()`, which Postgres rejects.
  */
 const podStillOpen = (podId: string, now: Date) =>
-  sql`exists (select 1 from ${pods} where ${pods.id} = ${podId} and ${pods.status} = 'active' and ${pods.closesAt} > ${now} for share)`;
+  sql`exists (select 1 from ${pods} where ${and(eq(pods.id, podId), eq(pods.status, 'active'), gt(pods.closesAt, now))} for share)`;
 
 /** A pod past its close time is over even before the next drop marks it closed. */
 const isOver = (pod: Pick<Membership, 'status' | 'closesAt'>, now: Date) =>

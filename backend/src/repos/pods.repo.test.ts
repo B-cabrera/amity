@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { getReveal, leavePod, postIntro, saveCheckin, savePicks } from './pods.repo.ts';
 import { connectionPicks, linkupCheckins, messages } from '../db/schema.ts';
 import * as avatar from '../util/avatar.ts';
-import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
+import { fakeDb, toSqlParams, toSqlText } from '../../test/fakeDb.ts';
 
 const state = vi.hoisted(() => ({ rls: {} as object, admin: {} as object, transactions: 0 }));
 
@@ -116,8 +116,18 @@ describe('postIntro', () => {
     await postIntro(auth, podId, request);
 
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe(
-      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."intro_posted_at" is null and "pod_members"."left_at" is null and exists (select 1 from "pods" where "pods"."id" = $3 and "pods"."status" = 'active' and "pods"."closes_at" > $4 for share))`,
+      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."intro_posted_at" is null and "pod_members"."left_at" is null and exists (select 1 from "pods" where ("pods"."id" = $3 and "pods"."status" = $4 and "pods"."closes_at" > $5) for share))`,
     );
+  });
+
+  it('sends the close-time check to Postgres as an ISO timestamp, not Date.toString()', async () => {
+    useRls([membership(noIntro)]);
+    useAdmin([{ userId: 'user-123' }], [introRow()]);
+
+    await postIntro(auth, podId, request);
+
+    const closesAfter = toSqlParams(admin.argsOf(0, 'where')?.[0])[4];
+    expect(closesAfter).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   });
 
   it('proves membership as the caller before writing anything', async () => {
@@ -227,7 +237,7 @@ describe('leavePod', () => {
     expect(methodsOf(0)).toEqual(['update', 'set', 'where', 'returning']);
     expect(admin.argsOf(0, 'set')).toEqual([{ leftAt: NOW }]);
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe(
-      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."left_at" is null and exists (select 1 from "pods" where "pods"."id" = $3 and "pods"."status" = 'active' and "pods"."closes_at" > $4 for share))`,
+      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."left_at" is null and exists (select 1 from "pods" where ("pods"."id" = $3 and "pods"."status" = $4 and "pods"."closes_at" > $5) for share))`,
     );
     expect(methodsOf(1)).toEqual(['delete', 'where']);
     expect(admin.queries[1]![0]!.args).toEqual([connectionPicks]);
@@ -318,7 +328,7 @@ describe('savePicks', () => {
     await savePicks(auth, podId, { userIds: [alex] });
 
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe(
-      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" in ($2) and "pod_members"."left_at" is null and "pod_members"."intro_posted_at" is not null and exists (select 1 from "pods" where "pods"."id" = $3 and "pods"."status" = 'active' and "pods"."closes_at" > $4 for share))`,
+      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" in ($2) and "pod_members"."left_at" is null and "pod_members"."intro_posted_at" is not null and exists (select 1 from "pods" where ("pods"."id" = $3 and "pods"."status" = $4 and "pods"."closes_at" > $5) for share))`,
     );
     expect(admin.argsOf(0, 'for')).toEqual(['share']);
   });
