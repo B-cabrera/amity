@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { addMessageToCache, catchUpMessages } from '@/api/messages';
-import { supabase } from '@/lib/supabase';
+import { authorizeRealtime, supabase } from '@/lib/supabase';
 import { rowToMessage, type MessageRow } from './realtimeRow';
 
 const RESUBSCRIBE_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
@@ -73,6 +73,12 @@ export function useLiveMessages(conversationId: string, enabled: boolean) {
       channel = current;
     };
 
+    // the channel must join with the user's token, or Realtime treats it as anonymous
+    const start = async () => {
+      await authorizeRealtime(client).catch(() => undefined);
+      if (!disposed) subscribe();
+    };
+
     const resubscribe = () => {
       const stale = channel;
       channel = null;
@@ -82,11 +88,11 @@ export function useLiveMessages(conversationId: string, enabled: boolean) {
       retryTimer = setTimeout(async () => {
         // an API call refreshes an expired session, and the new token reaches Realtime
         await catchUpMessages(queryClient, conversationId).catch(() => undefined);
-        if (!disposed) subscribe();
+        if (!disposed) await start();
       }, delay);
     };
 
-    subscribe();
+    void start();
 
     return () => {
       disposed = true;
