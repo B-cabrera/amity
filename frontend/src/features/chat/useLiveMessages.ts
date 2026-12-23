@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { addMessageToCache, catchUpMessages } from '@/api/messages';
+import { queryKeys } from '@/api/queryKeys';
 import { authorizeRealtime, supabase } from '@/lib/supabase';
 import { rowToMessage, type MessageRow } from './realtimeRow';
 
@@ -13,8 +14,9 @@ const RESUBSCRIBE_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 let topicCount = 0;
 
 /**
- * Streams new messages in this conversation into the messages cache. Every (re)subscribe and every
- * return to the foreground fetches the newest page too, so nothing sent in between is missed.
+ * Streams new messages in this conversation into the messages cache, and refreshes home when one
+ * is an intro. Every (re)subscribe and every return to the foreground fetches the newest page too,
+ * so nothing sent in between is missed.
  * Start it once the first page has loaded, so the cache exists and the stored token is fresh.
  */
 export function useLiveMessages(conversationId: string, enabled: boolean) {
@@ -56,6 +58,10 @@ export function useLiveMessages(conversationId: string, enabled: boolean) {
             const message = rowToMessage(payload.new);
             if (message?.conversationId === conversationId) {
               addMessageToCache(queryClient, conversationId, message);
+              // who has posted an intro lives in the home query, which the picks sheet reads
+              if (message.kind === 'intro') {
+                void queryClient.invalidateQueries({ queryKey: queryKeys.me.home });
+              }
             }
           },
         )
