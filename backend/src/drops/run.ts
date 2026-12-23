@@ -155,7 +155,7 @@ export async function saveDrop(
         pass: p.pass,
         headline: p.headline,
         introPrompt: p.introPrompt,
-        introDeadline: introDeadlineFor(completedAt),
+        introDeadline: introDeadlineFor(completedAt, drop.podsCloseAt),
         closesAt: drop.podsCloseAt,
       })),
     );
