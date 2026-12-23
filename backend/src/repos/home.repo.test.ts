@@ -129,13 +129,13 @@ describe('getHome with an active pod', () => {
     expect(home.pod?.members.map((member) => member.id)).toEqual(['user-123', 'user-456']);
   });
 
-  it('only reads the caller’s active pod, newest first', async () => {
+  it('only reads the caller’s active pod that hasn’t closed yet, newest first', async () => {
     withPod();
 
     await getHome(auth);
 
     expect(toSqlText(rls.argsOf(0, 'where')?.[0])).toBe(
-      '("pod_members"."user_id" = $1 and "pods"."status" = $2)',
+      '("pod_members"."user_id" = $1 and "pods"."status" = $2 and "pods"."closes_at" > $3)',
     );
     expect(toSqlText(rls.argsOf(0, 'orderBy')?.[0])).toBe('"pods"."created_at" desc');
   });
