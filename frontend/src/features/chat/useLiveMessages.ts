@@ -15,8 +15,8 @@ let topicCount = 0;
 
 /**
  * Streams new messages in this conversation into the messages cache, and refreshes home when one
- * is an intro. Every (re)subscribe and every return to the foreground fetches the newest page too,
- * so nothing sent in between is missed.
+ * is an intro or a system note. Every (re)subscribe and every return to the foreground fetches the
+ * newest page too, so nothing sent in between is missed.
  * Start it once the first page has loaded, so the cache exists and the stored token is fresh.
  */
 export function useLiveMessages(conversationId: string, enabled: boolean) {
@@ -58,8 +58,8 @@ export function useLiveMessages(conversationId: string, enabled: boolean) {
             const message = rowToMessage(payload.new);
             if (message?.conversationId === conversationId) {
               addMessageToCache(queryClient, conversationId, message);
-              // who has posted an intro lives in the home query, which the picks sheet reads
-              if (message.kind === 'intro') {
+              // intros (who can be picked) and system notes (the pod ending) change the home query
+              if (message.kind === 'intro' || message.kind === 'system') {
                 void queryClient.invalidateQueries({ queryKey: queryKeys.me.home });
               }
             }
