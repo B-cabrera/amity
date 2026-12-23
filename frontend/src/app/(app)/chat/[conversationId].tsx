@@ -1,6 +1,6 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -24,6 +24,7 @@ import { chatAccess, isIntroRequired, isPodEnded } from '@/features/chat/pod';
 import { PodMenu } from '@/features/chat/PodMenu';
 import { useLiveMessages } from '@/features/chat/useLiveMessages';
 import { useNow } from '@/features/chat/useNow';
+import { setOpenConversation } from '@/features/push/openConversation';
 
 export default function Chat() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
@@ -33,6 +34,9 @@ export default function Chat() {
   const now = useNow();
   const [endedLocally, setEndedLocally] = useState(false);
   const [picking, setPicking] = useState(false);
+
+  // pushes for this chat don't show a banner while it's on screen
+  useFocusEffect(useCallback(() => setOpenConversation(conversationId), [conversationId]));
 
   // the messages query only starts once the home query says the chat is unlocked (or over)
   const accessInput = { home: home.data, conversationId, endedLocally, now };

@@ -12,6 +12,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { queryClient } from '@/api/queryClient';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { useSessionRoute, type SessionRoute } from '@/auth/useSessionRoute';
+import { installNotificationHandler } from '@/features/push/notificationHandler';
 import { PushNotifications } from '@/features/push/PushNotifications';
 import { NAV_THEME } from '@/lib/theme';
 
@@ -27,6 +28,7 @@ const REDIRECT_TO: Record<SessionRoute, string> = {
 };
 
 SplashScreen.preventAutoHideAsync();
+installNotificationHandler();
 
 export default function RootLayout() {
   const { colorScheme } = useColorScheme();
