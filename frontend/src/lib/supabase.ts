@@ -20,6 +20,16 @@ export const supabase: SupabaseClient | null =
       })
     : null;
 
+/**
+ * Hands Realtime our current access token. Call it before subscribing: the `accessToken` option
+ * alone is read asynchronously, so a channel can join before it lands and be treated as anonymous,
+ * which row-level security then filters every event out for.
+ */
+export async function authorizeRealtime(client: SupabaseClient) {
+  const accessToken = await getAccessToken();
+  if (accessToken) await client.realtime.setAuth(accessToken);
+}
+
 if (supabase) {
   onTokensSaved((accessToken) => void supabase.realtime.setAuth(accessToken));
 } else {

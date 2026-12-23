@@ -1,6 +1,6 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,7 +22,17 @@ export default function Chat() {
   const { data: home } = useHomeQuery();
   const { data: profile } = useProfileQuery();
   const messages = useMessagesQuery(conversationId);
-  const { send, retry } = useSendMessage(conversationId, profile?.id);
+  const { send: sendMessage, retry } = useSendMessage(conversationId, profile?.id);
+  const listRef = useRef<FlashListRef<ChatRow>>(null);
+
+  // the list is inverted, so offset 0 is the newest message
+  const send = useCallback(
+    (text: string) => {
+      sendMessage(text);
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    },
+    [sendMessage],
+  );
   useLiveMessages(conversationId, messages.isSuccess);
 
   const pod = home?.pod?.conversationId === conversationId ? home.pod : undefined;
@@ -71,8 +81,12 @@ export default function Chat() {
             </View>
           ) : (
             <FlashList
+              ref={listRef}
               data={rows}
               inverted
+              // keeping the old content in place would push a new message under the composer;
+              // inverted, the newest message already sits at offset 0
+              maintainVisibleContentPosition={{ disabled: true }}
               keyExtractor={(row) => messageKey(row.message)}
               getItemType={(row) =>
                 row.message.kind === 'system' ? 'system' : row.mine ? 'mine' : 'theirs'
