@@ -1,6 +1,6 @@
 import { api, withPath, type Message } from '@amity/validation';
 import { useInfiniteQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { newClientId } from '@/features/chat/clientId';
 import {
@@ -12,14 +12,18 @@ import {
   type ChatPage,
   type MessagesCache,
 } from '@/features/chat/messageCache';
+import { ApiError, isTransient } from './ApiError';
 import { call } from './client';
 import { queryKeys } from './queryKeys';
 
 const fetchPage = (conversationId: string, before?: number) =>
   call(withPath(api.conversations.listMessages, { conversationId }, { before }));
 
-/** Pages of messages, newest first; `fetchNextPage` loads older ones. */
-export const useMessagesQuery = (conversationId: string) =>
+/**
+ * Pages of messages, newest first; `fetchNextPage` loads older ones. Disabled while the pod chat is
+ * locked behind the intro.
+ */
+export const useMessagesQuery = (conversationId: string, { enabled = true } = {}) =>
   useInfiniteQuery<
     ChatPage,
     Error,
@@ -31,6 +35,7 @@ export const useMessagesQuery = (conversationId: string) =>
     queryFn: ({ pageParam }) => fetchPage(conversationId, pageParam),
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextBefore ?? undefined,
+    enabled,
     // the live feed keeps the cache current; refetching every page would reorder nothing
     staleTime: Infinity,
   });
@@ -67,8 +72,17 @@ export async function catchUpMessages(queryClient: QueryClient, conversationId: 
 // negative ids never collide with saved ones; rows are keyed by clientId anyway
 let lastPendingId = 0;
 
-export function useSendMessage(conversationId: string, senderId: string | undefined) {
+export function useSendMessage(
+  conversationId: string,
+  senderId: string | undefined,
+  /** Called when the server refuses a send outright, e.g. 409 once the pod has ended. */
+  onRejected?: (error: ApiError) => void,
+) {
   const queryClient = useQueryClient();
+  const onRejectedRef = useRef(onRejected);
+  useEffect(() => {
+    onRejectedRef.current = onRejected;
+  });
 
   const post = useCallback(
     async (message: ChatMessage) => {
@@ -80,8 +94,9 @@ export function useSendMessage(conversationId: string, senderId: string | undefi
           clientId,
         });
         addMessageToCache(queryClient, conversationId, saved);
-      } catch {
+      } catch (error) {
         updateCache(queryClient, conversationId, (cache) => setStatus(cache, clientId, 'failed'));
+        if (error instanceof ApiError && !isTransient(error)) onRejectedRef.current?.(error);
       }
     },
     [queryClient, conversationId],
