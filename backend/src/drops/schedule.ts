@@ -92,3 +92,19 @@ function offsetMs(instant: Date, timeZone: string): number {
   const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
   return localAsUtc - Math.floor(instant.getTime() / 60_000) * 60_000;
 }
+
+/** The calendar day of `instant` in `timeZone`, as "YYYY-MM-DD" (sorts as dates do). */
+export function localDay(instant: Date, timeZone: string = DROP_SCHEDULE.timeZone): string {
+  const { year, month, day } = wallClock(instant, timeZone);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** `hour`:00 on the calendar day of `instant` in `timeZone`. */
+export function atLocalHour(
+  instant: Date,
+  hour: number,
+  timeZone: string = DROP_SCHEDULE.timeZone,
+): Date {
+  const { year, month, day } = wallClock(instant, timeZone);
+  return fromWallClock(year, month, day, hour, timeZone);
+}

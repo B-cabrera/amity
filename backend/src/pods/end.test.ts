@@ -1,0 +1,298 @@
+import { describe, expect, it } from 'vitest';
+import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
+import type { Db } from './end.ts';
+import { endDuePods, endedMessage, endPod, findEndingPods } from './end.ts';
+
+const FORMED = new Date('2026-12-25T03:00:00Z');
+const DEADLINE = new Date('2026-12-27T03:00:00Z');
+const CLOSES = new Date('2027-01-01T02:00:00Z');
+const AFTER_DEADLINE = new Date('2026-12-27T03:05:00Z');
+const POSTED = new Date('2026-12-25T04:00:00Z');
+
+const podRow = (overrides: Record<string, unknown> = {}) => ({
+  id: 'pod-1',
+  status: 'active',
+  introDeadline: DEADLINE,
+  closesAt: CLOSES,
+  conversationId: 'conv-1',
+  ...overrides,
+});
+
+const member = (userId: string, introPosted = true, left = false) => ({
+  userId,
+  introPostedAt: introPosted ? POSTED : null,
+  leftAt: left ? FORMED : null,
+});
+
+const mutual = (a: string, b: string) => [
+  { pickerId: a, pickedId: b },
+  { pickerId: b, pickedId: a },
+];
+
+const methodsOf = (queries: { method: string }[][]) => queries.map((q) => q[0].method);
+
+const counter = () => {
+  let n = 0;
+  return () => `group-${++n}`;
+};
+
+describe('endedMessage', () => {
+  it('says why the pod ended and points to the reveal', () => {
+    expect(endedMessage({ status: 'closed' })).toBe(
+      'This pod has closed. Check Home for your reveal.',
+    );
+    expect(endedMessage({ status: 'dissolved', reason: 'few_intros' })).toMatch(/intro/);
+    expect(endedMessage({ status: 'dissolved', reason: 'too_few_members' })).toMatch(/members/);
+  });
+});
+
+describe('findEndingPods', () => {
+  it('stops after one query when no pod is active', async () => {
+    const { db, queries } = fakeDb([[]]);
+    expect(await findEndingPods(db as Db, AFTER_DEADLINE)).toEqual([]);
+    expect(queries).toHaveLength(1);
+  });
+
+  it('returns the active pods due to end, in id order', async () => {
+    const { db, queries, argsOf } = fakeDb([
+      [
+        { id: 'pod-a', introDeadline: DEADLINE, closesAt: CLOSES },
+        { id: 'pod-b', introDeadline: DEADLINE, closesAt: CLOSES },
+        { id: 'pod-c', introDeadline: DEADLINE, closesAt: CLOSES },
+      ],
+      [
+        // pod-a: healthy
+        ...['a1', 'a2', 'a3'].map((u) => ({ podId: 'pod-a', ...member(u) })),
+        // pod-b: one intro by the deadline
+        { podId: 'pod-b', ...member('b1') },
+        { podId: 'pod-b', ...member('b2', false) },
+        { podId: 'pod-b', ...member('b3', false) },
+        // pod-c: no members loaded at all
+      ],
+    ]);
+
+    expect(await findEndingPods(db as Db, AFTER_DEADLINE)).toEqual(['pod-b', 'pod-c']);
+    expect(toSqlText(argsOf(0, 'where')![0])).toBe('"pods"."status" = $1');
+    expect(argsOf(0, 'orderBy')).toBeDefined();
+    expect(toSqlText(argsOf(1, 'where')![0])).toBe('"pod_members"."pod_id" in ($1, $2, $3)');
+    expect(queries).toHaveLength(2);
+  });
+});
+
+describe('endPod', () => {
+  it('dissolves for few intros: no reveal rows when nobody is mutual', async () => {
+    const { db, queries, argsOf } = fakeDb([
+      [podRow()],
+      [member('a'), member('b', false), member('c', false)],
+      [{ pickerId: 'a', pickedId: 'b' }],
+      [{ id: 'pod-1' }],
+      [],
+    ]);
+
+    const outcome = await endPod(db as Db, 'pod-1', AFTER_DEADLINE, AFTER_DEADLINE);
+
+    expect(outcome).toEqual({
+      podId: 'pod-1',
+      status: 'dissolved',
+      reason: 'few_intros',
+      connections: 0,
+      groups: [],
+    });
+    expect(argsOf(0, 'for')).toEqual(['update']);
+    expect(argsOf(3, 'set')![0]).toEqual({
+      status: 'dissolved',
+      dissolveReason: 'few_intros',
+      endedAt: AFTER_DEADLINE,
+      revealedAt: AFTER_DEADLINE,
+    });
+    // only an active, unrevealed pod is updated
+    expect(toSqlText(argsOf(3, 'where')![0])).toBe(
+      '("pods"."id" = $1 and "pods"."status" = $2 and "pods"."revealed_at" is null)',
+    );
+    expect(methodsOf(queries)).toEqual(['select', 'select', 'select', 'update', 'insert']);
+    expect(argsOf(4, 'values')![0]).toEqual({
+      conversationId: 'conv-1',
+      kind: 'system',
+      body: endedMessage({ status: 'dissolved', reason: 'few_intros' }),
+    });
+  });
+
+  it('dissolves when too few members remain, and leavers are left out of the reveal', async () => {
+    const { db, argsOf } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c', true, true), member('d', true, true)],
+      [...mutual('a', 'b'), ...mutual('a', 'c')],
+      [{ id: 'pod-1' }],
+      [],
+      [],
+    ]);
+
+    const outcome = await endPod(db as Db, 'pod-1', FORMED, FORMED);
+
+    expect(outcome).toMatchObject({ status: 'dissolved', reason: 'too_few_members' });
+    expect(outcome?.connections).toBe(1);
+    expect(argsOf(4, 'values')![0]).toEqual([{ userAId: 'a', userBId: 'b', podId: 'pod-1' }]);
+    expect(argsOf(4, 'onConflictDoNothing')).toBeDefined();
+    expect(argsOf(5, 'values')![0]).toMatchObject({ kind: 'system' });
+  });
+
+  it('closes a pod and saves mutual picks as connections and maximal groups', async () => {
+    // {a,b,c} and {a,b,d} are all-mutual; c–d isn't, so two groups. e picked nobody back.
+    const { db, queries, argsOf } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c'), member('d'), member('e')],
+      [
+        ...mutual('a', 'b'),
+        ...mutual('a', 'c'),
+        ...mutual('b', 'c'),
+        ...mutual('a', 'd'),
+        ...mutual('b', 'd'),
+        { pickerId: 'e', pickedId: 'a' },
+        { pickerId: 'c', pickedId: 'd' },
+      ],
+      [{ id: 'pod-1' }],
+      [],
+      [],
+      [],
+      [],
+    ]);
+
+    const outcome = await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { newId: counter() });
+
+    expect(outcome).toEqual({
+      podId: 'pod-1',
+      status: 'closed',
+      reason: null,
+      connections: 5,
+      groups: [3, 3],
+    });
+    expect(methodsOf(queries)).toEqual([
+      'select',
+      'select',
+      'select',
+      'update',
+      'insert',
+      'insert',
+      'insert',
+      'insert',
+    ]);
+    expect(argsOf(4, 'values')![0]).toEqual([
+      { userAId: 'a', userBId: 'b', podId: 'pod-1' },
+      { userAId: 'a', userBId: 'c', podId: 'pod-1' },
+      { userAId: 'a', userBId: 'd', podId: 'pod-1' },
+      { userAId: 'b', userBId: 'c', podId: 'pod-1' },
+      { userAId: 'b', userBId: 'd', podId: 'pod-1' },
+    ]);
+    expect(argsOf(5, 'values')![0]).toEqual([
+      { id: 'group-1', podId: 'pod-1' },
+      { id: 'group-2', podId: 'pod-1' },
+    ]);
+    expect(argsOf(6, 'values')![0]).toEqual([
+      { groupId: 'group-1', userId: 'a' },
+      { groupId: 'group-1', userId: 'b' },
+      { groupId: 'group-1', userId: 'c' },
+      { groupId: 'group-2', userId: 'a' },
+      { groupId: 'group-2', userId: 'b' },
+      { groupId: 'group-2', userId: 'd' },
+    ]);
+    expect(argsOf(7, 'values')![0]).toMatchObject({
+      body: 'This pod has closed. Check Home for your reveal.',
+    });
+  });
+
+  it('makes one group of four when all four picked each other', async () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const picks = ids.flatMap((x, i) => ids.slice(i + 1).flatMap((y) => mutual(x, y)));
+    const { db, argsOf } = fakeDb([
+      [podRow()],
+      ids.map((id) => member(id)),
+      picks,
+      [{ id: 'pod-1' }],
+      [],
+      [],
+      [],
+      [],
+    ]);
+
+    const outcome = await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { newId: counter() });
+
+    expect(outcome).toMatchObject({ connections: 6, groups: [4] });
+    expect(argsOf(5, 'values')![0]).toEqual([{ id: 'group-1', podId: 'pod-1' }]);
+    expect(argsOf(6, 'values')![0]).toHaveLength(4);
+  });
+
+  it('does nothing to a pod that already ended', async () => {
+    const { db, queries } = fakeDb([[podRow({ status: 'closed' })]]);
+    expect(await endPod(db as Db, 'pod-1', CLOSES, CLOSES)).toBeNull();
+    expect(queries).toHaveLength(1);
+  });
+
+  it('does nothing to a pod that is gone', async () => {
+    const { db, queries } = fakeDb([[]]);
+    expect(await endPod(db as Db, 'pod-1', CLOSES, CLOSES)).toBeNull();
+    expect(queries).toHaveLength(1);
+  });
+
+  it('re-checks under the lock: a pod no longer due is left alone', async () => {
+    // the scan saw one intro, but a second one landed before the lock
+    const { db, queries } = fakeDb([[podRow()], [member('a'), member('b'), member('c', false)]]);
+    expect(await endPod(db as Db, 'pod-1', AFTER_DEADLINE, AFTER_DEADLINE)).toBeNull();
+    expect(methodsOf(queries)).toEqual(['select', 'select']);
+  });
+
+  it('writes no reveal if another run already revealed the pod', async () => {
+    const { db, queries } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c')],
+      mutual('a', 'b'),
+      [], // the guarded update matched nothing
+    ]);
+    expect(await endPod(db as Db, 'pod-1', CLOSES, CLOSES)).toBeNull();
+    expect(methodsOf(queries)).toEqual(['select', 'select', 'select', 'update']);
+  });
+
+  it('works out the outcome without locking or writing in a dry run', async () => {
+    const { db, queries, argsOf } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c')],
+      mutual('a', 'b'),
+    ]);
+    const outcome = await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { dryRun: true });
+    expect(outcome).toMatchObject({ status: 'closed', connections: 1 });
+    expect(argsOf(0, 'for')).toBeUndefined();
+    expect(methodsOf(queries)).toEqual(['select', 'select', 'select']);
+  });
+});
+
+describe('endDuePods', () => {
+  it('ends each due pod and reports the ones it ended', async () => {
+    const due = { introDeadline: DEADLINE, closesAt: CLOSES };
+    const { db } = fakeDb([
+      [
+        { id: 'pod-1', ...due },
+        { id: 'pod-2', ...due },
+      ],
+      [], // no members: both are below the minimum
+      // pod-1 ends
+      [podRow({ id: 'pod-1' })],
+      [],
+      [],
+      [{ id: 'pod-1' }],
+      [],
+      // pod-2 was ended by someone else in the meantime
+      [podRow({ id: 'pod-2', status: 'dissolved' })],
+    ]);
+
+    const ended = await endDuePods(db as Db, FORMED);
+
+    expect(ended).toEqual([
+      {
+        podId: 'pod-1',
+        status: 'dissolved',
+        reason: 'too_few_members',
+        connections: 0,
+        groups: [],
+      },
+    ]);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextDropAt, podsCloseAt } from './schedule.ts';
+import { atLocalHour, localDay, nextDropAt, podsCloseAt } from './schedule.ts';
 
 const at = (iso: string) => new Date(iso);
 
@@ -46,5 +46,32 @@ describe('podsCloseAt', () => {
 
   it('closes at 6pm local across a DST change', () => {
     expect(podsCloseAt(at('2026-10-30T02:00:00Z')).toISOString()).toBe('2026-11-06T02:00:00.000Z');
+  });
+});
+
+describe('localDay', () => {
+  it('is the Pacific calendar day', () => {
+    expect(localDay(at('2026-12-25T03:00:00Z'))).toBe('2026-12-24');
+    expect(localDay(at('2026-12-25T08:00:00Z'))).toBe('2026-12-25');
+  });
+});
+
+describe('atLocalHour', () => {
+  it('is that hour on the same Pacific day, in PST and PDT', () => {
+    expect(atLocalHour(at('2026-12-25T03:00:00Z'), 10).toISOString()).toBe(
+      '2026-12-24T18:00:00.000Z',
+    );
+    expect(atLocalHour(at('2026-07-10T02:00:00Z'), 10).toISOString()).toBe(
+      '2026-07-09T17:00:00.000Z',
+    );
+  });
+
+  it('handles the DST change days', () => {
+    expect(atLocalHour(at('2027-03-14T12:00:00Z'), 10).toISOString()).toBe(
+      '2027-03-14T17:00:00.000Z',
+    );
+    expect(atLocalHour(at('2026-11-01T12:00:00Z'), 10).toISOString()).toBe(
+      '2026-11-01T18:00:00.000Z',
+    );
   });
 });

@@ -6,7 +6,7 @@ import type { Entrant, MatchConfig, MatchResult, Pod } from '../matching/types.t
 /** Pods whose members don't all share a city show this instead. */
 export const AREA = 'Seattle area';
 
-/** The lookup tables the headline and pod_interests need. */
+/** The lookup tables the headline, intro prompt and pod_interests need. */
 export interface Catalog {
   interests: { id: number; slug: string; name: string }[];
   categories: { slug: string; name: string }[];
@@ -88,6 +88,11 @@ export function planDrop(
 ): DropPlan {
   const names = headlineNames(catalog);
   const interestIds = new Map(catalog.interests.map((i) => [i.slug, i.id]));
+  const namesOf = (slugs: string[], lookup: ReadonlyMap<string, string>) =>
+    slugs.flatMap((slug) => {
+      const name = lookup.get(slug);
+      return name === undefined ? [] : [name];
+    });
 
   const entry = (entrant: Entrant, status: 'matched' | 'unmatched') => ({
     userId: entrant.id,
@@ -102,13 +107,19 @@ export function planDrop(
   const pods = result.pods.map((pod): PlannedPod => {
     const pass = passIndex(config, pod.pass);
     podsPerPass[pod.pass] += 1;
+    const id = newId();
     return {
-      id: newId(),
+      id,
       conversationId: newId(),
       city: podCity(pod),
       pass,
       headline: podHeadline(pod, names),
-      introPrompt: introPromptFor({ pass, commonInterests: pod.commonInterests }),
+      introPrompt: introPromptFor({
+        seed: id,
+        overlap: config.passes[pass - 1].overlap.kind,
+        interests: namesOf(pod.commonInterests, names.interests),
+        categories: namesOf(pod.commonCategories, names.categories),
+      }),
       memberIds: pod.members.map((m) => m.id),
       interestIds: pod.commonInterests.flatMap((slug) => {
         const id = interestIds.get(slug);

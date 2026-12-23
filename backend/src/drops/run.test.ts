@@ -63,7 +63,7 @@ describe('runDueDrops', () => {
       [{ id: 'drop-1' }], // due drops
       [{ locked: true }], // advisory lock
       [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }], // locked row
-      [], // close expired pods
+      [], // active pods to end
       ...loadRows(['u1', 'u2', 'u3']),
       [], // drop_entries
       [], // conversations
@@ -96,11 +96,9 @@ describe('runDueDrops', () => {
     );
     expect(argsOf(2, 'for')).toEqual(['update', { skipLocked: true }]);
 
-    // expired pods close before the drop loads who is free
-    expect(argsOf(3, 'set')![0]).toEqual({ status: 'closed' });
-    expect(toSqlText(argsOf(3, 'where')![0])).toMatch(
-      /"pods"."status" = \$1 and "pods"."closes_at" <= \$2/,
-    );
+    // pods due to end are found before the drop loads who is free
+    expect(queries[3][0].method).toBe('select');
+    expect(toSqlText(argsOf(3, 'where')![0])).toMatch(/"pods"."status" = \$1/);
 
     const writes = queries.slice(12);
     expect(methodsOf(writes)).toEqual([
@@ -145,6 +143,59 @@ describe('runDueDrops', () => {
     });
     expect(argsOf(19, 'values')![0]).toEqual(nextDropRow(DROP_AT));
     expect(argsOf(19, 'onConflictDoNothing')).toBeDefined();
+  });
+
+  it('ends expired pods w/ their reveal before loading who is free', async () => {
+    const posted = new Date('2026-12-18T04:00:00Z');
+    const members = ['u1', 'u2', 'u3'].map((userId) => ({
+      userId,
+      introPostedAt: posted,
+      leftAt: null,
+    }));
+    const { db, queries, argsOf } = fakeJobDb([
+      [{ id: 'drop-1' }],
+      [{ locked: true }],
+      [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }],
+      // active pods: one closed an hour before the drop
+      [{ id: 'old', introDeadline: posted, closesAt: new Date('2026-12-25T02:00:00Z') }],
+      members.map((m) => ({ podId: 'old', ...m })),
+      // endPod: locked row, members, picks
+      [
+        {
+          id: 'old',
+          status: 'active',
+          introDeadline: posted,
+          closesAt: new Date('2026-12-25T02:00:00Z'),
+          conversationId: 'c-old',
+        },
+      ],
+      members,
+      [
+        { pickerId: 'u1', pickedId: 'u2' },
+        { pickerId: 'u2', pickedId: 'u1' },
+      ],
+      [{ id: 'old' }], // ended
+      [], // connections
+      [], // system message
+      ...loadRows([]),
+      [], // complete the drop
+      [], // next drop
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
+    ]);
+
+    await runDueDrops(NOW, db);
+
+    expect(argsOf(5, 'for')).toEqual(['update']);
+    expect(argsOf(8, 'set')![0]).toEqual({
+      status: 'closed',
+      dissolveReason: null,
+      endedAt: NOW,
+      revealedAt: NOW,
+    });
+    expect(argsOf(9, 'values')![0]).toEqual([{ userAId: 'u1', userBId: 'u2', podId: 'old' }]);
+    expect(argsOf(10, 'values')![0]).toMatchObject({ conversationId: 'c-old', kind: 'system' });
+    // then the drop loads users
+    expect(queries[11][0].method).toBe('select');
   });
 
   it('records an unmatched entrant without creating pods', async () => {
