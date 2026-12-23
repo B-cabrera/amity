@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { introDeadlineFor, podEnding, revealEligible, type PodForEnding } from './rules.ts';
 
 const FORMED = new Date('2026-12-25T03:00:00Z');
-const DEADLINE = introDeadlineFor(FORMED);
 const CLOSES = new Date('2027-01-01T02:00:00Z');
+const DEADLINE = introDeadlineFor(FORMED, CLOSES);
 const POSTED = new Date('2026-12-25T04:00:00Z');
 const LEFT = new Date('2026-12-26T00:00:00Z');
 
@@ -23,6 +23,11 @@ const beforeDeadline = new Date(DEADLINE.getTime() - 1);
 describe('introDeadlineFor', () => {
   it('is 48 hours after the pod formed', () => {
     expect(DEADLINE.toISOString()).toBe('2026-12-27T03:00:00.000Z');
+  });
+
+  it('is the close time when the pod closes within 48 hours', () => {
+    const closesSoon = new Date('2026-12-26T19:00:00Z');
+    expect(introDeadlineFor(FORMED, closesSoon)).toEqual(closesSoon);
   });
 });
 

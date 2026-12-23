@@ -6,7 +6,12 @@ export const MIN_INTROS = 2;
 /** A pod with fewer members than this (after leaves) dissolves. */
 export const MIN_MEMBERS = 3;
 
-export const introDeadlineFor = (formedAt: Date) => new Date(formedAt.getTime() + INTRO_WINDOW_MS);
+/**
+ * INTRO_WINDOW_MS after the pod formed, but never after it closes: a pod formed close to its close
+ * time (an off-schedule drop) would otherwise ask for intros past its end.
+ */
+export const introDeadlineFor = (formedAt: Date, closesAt: Date) =>
+  new Date(Math.min(formedAt.getTime() + INTRO_WINDOW_MS, closesAt.getTime()));
 
 export type PodEnding =
   { status: 'closed' } | { status: 'dissolved'; reason: 'few_intros' | 'too_few_members' };

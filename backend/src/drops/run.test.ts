@@ -126,6 +126,7 @@ describe('runDueDrops', () => {
         city: 'Seattle',
         pass: 3,
         headline: 'You all like Hiking!',
+        introDeadline: new Date('2026-12-27T03:05:00Z'),
         closesAt: CLOSES_AT,
       }),
     ]);
