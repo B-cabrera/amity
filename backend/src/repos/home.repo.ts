@@ -25,7 +25,10 @@ type ActivePod = {
   conversationId: string;
   headline: string;
   closesAt: Date;
-  memberIds: string[];
+  introPrompt: string;
+  introDeadline: Date;
+  introPostedAt: Date | null;
+  members: { userId: string; introPostedAt: Date | null }[];
   commonInterests: string[];
 };
 
@@ -41,12 +44,20 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
         conversationId: pods.conversationId,
         headline: pods.headline,
         closesAt: pods.closesAt,
+        introPrompt: pods.introPrompt,
+        introDeadline: pods.introDeadline,
+        introPostedAt: podMembers.introPostedAt,
       })
       .from(podMembers)
       .innerJoin(pods, eq(pods.id, podMembers.podId))
       // a pod past its close time is over for the caller, even before the next drop marks it closed
       .where(
-        and(eq(podMembers.userId, auth.user.id), eq(pods.status, 'active'), gt(pods.closesAt, now)),
+        and(
+          eq(podMembers.userId, auth.user.id),
+          isNull(podMembers.leftAt),
+          eq(pods.status, 'active'),
+          gt(pods.closesAt, now),
+        ),
       )
       .orderBy(desc(pods.createdAt))
       .limit(1);
@@ -75,9 +86,9 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
     }
 
     const members = await tx
-      .select({ userId: podMembers.userId })
+      .select({ userId: podMembers.userId, introPostedAt: podMembers.introPostedAt })
       .from(podMembers)
-      .where(eq(podMembers.podId, membership.id))
+      .where(and(eq(podMembers.podId, membership.id), isNull(podMembers.leftAt)))
       .orderBy(asc(podMembers.joinedAt), asc(podMembers.userId));
     const common = await tx
       .select({ slug: interests.slug })
@@ -88,7 +99,7 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
 
     const activePod: ActivePod = {
       ...membership,
-      memberIds: members.map((member) => member.userId),
+      members,
       commonInterests: common.map((interest) => interest.slug),
     };
     return { activePod, nextDrop: upcoming?.scheduledAt, lastEntryStatus: undefined };
@@ -98,6 +109,7 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
     pod: activePod && (await toPod(auth, activePod, now)),
     nextDropAt: (nextDrop ?? nextDropAt(now)).toISOString(),
     unmatchedLastDrop: activePod === null && lastEntryStatus === 'unmatched',
+    lastPod: null,
   };
 }
 
@@ -108,7 +120,20 @@ async function toPod(auth: AuthLocals, pod: ActivePod, now: Date): Promise<Pod> 
     headline: pod.headline,
     commonInterests: pod.commonInterests,
     closesAt: pod.closesAt.toISOString(),
-    members: await podmates(auth, pod.memberIds, now),
+    introPrompt: pod.introPrompt,
+    introDeadline: pod.introDeadline.toISOString(),
+    introPosted: pod.introPostedAt !== null,
+    picks: [],
+    members: (
+      await podmates(
+        auth,
+        pod.members.map((member) => member.userId),
+        now,
+      )
+    ).map((podmate) => ({
+      ...podmate,
+      introPosted: pod.members.some((m) => m.userId === podmate.id && m.introPostedAt !== null),
+    })),
   };
 }
 

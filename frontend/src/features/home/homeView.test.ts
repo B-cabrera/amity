@@ -1,8 +1,8 @@
-import type { HomeResponse, Pod, Podmate, ProfileResponse } from '@amity/validation';
+import type { HomeResponse, Pod, PodMember, ProfileResponse } from '@amity/validation';
 import { describe, expect, it } from 'vitest';
 import { initial, interestNames, podFaces, selectHomeView } from './homeView';
 
-const podmate = (id: string, firstName: string): Podmate => ({
+const podmate = (id: string, firstName: string): PodMember => ({
   id,
   firstName,
   avatar: null,
@@ -10,6 +10,7 @@ const podmate = (id: string, firstName: string): Podmate => ({
   bio: null,
   interests: [],
   traits: [],
+  introPosted: true,
 });
 
 const pod: Pod = {
@@ -18,6 +19,10 @@ const pod: Pod = {
   headline: 'You all like hiking and coffee!',
   commonInterests: ['hiking', 'coffee'],
   closesAt: '2027-01-14T02:00:00.000Z',
+  introPrompt: 'What got you into hiking?',
+  introDeadline: '2027-01-10T03:00:00.000Z',
+  introPosted: true,
+  picks: [],
   members: [podmate('me', 'Sam'), podmate('a', 'Ana'), podmate('b', 'Ben')],
 };
 
@@ -28,6 +33,7 @@ const home = (overrides: Partial<HomeResponse> = {}): HomeResponse => ({
   pod: null,
   nextDropAt: '2027-01-08T03:00:00.000Z',
   unmatchedLastDrop: false,
+  lastPod: null,
   ...overrides,
 });
 

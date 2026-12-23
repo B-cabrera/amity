@@ -21,9 +21,11 @@ import {
 import { authenticatedRole, authUid, authUsers } from 'drizzle-orm/supabase';
 import {
   BIO_MAX,
+  DISSOLVE_REASONS,
   ENERGY_LEVELS,
   FIRST_NAME_MAX,
   GENDERS,
+  LINKUP_ANSWERS,
   MESSAGE_KINDS,
   MESSAGE_MAX,
   WAITLIST_CITY_MAX,
@@ -168,10 +170,11 @@ export const userTraits = pgTable(
 // ---- Drops, pods and chat (M2) ----
 
 export const dropEntryStatusEnum = pgEnum('drop_entry_status', ['matched', 'unmatched']);
-/** M3 dissolves and closes pods; M2 only creates active ones. */
 export const podStatusEnum = pgEnum('pod_status', ['active', 'dissolved', 'closed']);
+export const dissolveReasonEnum = pgEnum('dissolve_reason', DISSOLVE_REASONS);
 export const conversationKindEnum = pgEnum('conversation_kind', ['pod', 'direct', 'group']);
 export const messageKindEnum = pgEnum('message_kind', MESSAGE_KINDS);
+export const linkupAnswerEnum = pgEnum('linkup_answer', LINKUP_ANSWERS);
 
 /**
  * Security-definer checks (created in migration 0004) so policies on membership tables can look
@@ -180,6 +183,11 @@ export const messageKindEnum = pgEnum('message_kind', MESSAGE_KINDS);
 const isPodMember = (podId: AnyPgColumn) => sql`private.is_pod_member(${podId})`;
 const isConversationMember = (conversationId: AnyPgColumn) =>
   sql`private.is_conversation_member(${conversationId})`;
+/** Membership, plus the intro gate: in a pod chat, only members who posted an intro and didn't leave (migration 0006). */
+const canReadMessages = (conversationId: AnyPgColumn) =>
+  sql`private.can_read_messages(${conversationId})`;
+const isConnectionGroupMember = (groupId: AnyPgColumn) =>
+  sql`private.is_connection_group_member(${groupId})`;
 
 /** One batch run of the matcher. The job runner runs drops whose time has come and that aren't completed. */
 export const drops = pgTable(
@@ -285,7 +293,7 @@ export const messages = pgTable(
     pgPolicy('members can read messages in their conversations', {
       to: authenticatedRole,
       for: 'select',
-      using: isConversationMember(table.conversationId),
+      using: canReadMessages(table.conversationId),
     }),
   ],
 );
@@ -306,8 +314,18 @@ export const pods = pgTable(
     /** 1-based matcher pass that formed the pod; fill joins keep the pod's pass. */
     pass: smallint().notNull(),
     headline: varchar({ length: 200 }).notNull(),
+    /** What members answer before the chat unlocks. */
+    introPrompt: varchar({ length: 200 }).notNull(),
+    /** Fewer than 2 intros by then dissolves the pod. */
+    introDeadline: timestamp({ withTimezone: true }).notNull(),
     status: podStatusEnum().notNull().default('active'),
+    /** Set when status becomes dissolved. */
+    dissolveReason: dissolveReasonEnum(),
     closesAt: timestamp({ withTimezone: true }).notNull(),
+    /** When the pod dissolved or closed. */
+    endedAt: timestamp({ withTimezone: true }),
+    /** When the reveal (connections and groups) was worked out; it runs once per pod. */
+    revealedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -330,6 +348,10 @@ export const podMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     joinedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Set when the member posts their intro; until then the chat is locked for them. */
+    introPostedAt: timestamp({ withTimezone: true }),
+    /** Set when the member leaves; they can't pick or be picked, and can't read the chat. */
+    leftAt: timestamp({ withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.podId, table.userId] }),
@@ -359,6 +381,129 @@ export const podInterests = pgTable(
       to: authenticatedRole,
       for: 'select',
       using: isPodMember(table.podId),
+    }),
+  ],
+);
+
+// ---- Picks, reveal and check-in (M3) ----
+
+/** Private: only the picker can read their own picks. Discarded in effect once the reveal runs. */
+export const connectionPicks = pgTable(
+  'connection_picks',
+  {
+    podId: uuid()
+      .notNull()
+      .references(() => pods.id, { onDelete: 'cascade' }),
+    pickerId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    pickedId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.podId, table.pickerId, table.pickedId] }),
+    check('connection_picks_not_self', sql`${table.pickerId} <> ${table.pickedId}`),
+    pgPolicy('pickers can read their own picks', {
+      to: authenticatedRole,
+      for: 'select',
+      using: eq(table.pickerId, authUid),
+    }),
+  ],
+);
+
+/** A mutual pick. Stored once per pair with user_a_id < user_b_id. Its 1-on-1 chat comes in M3.5. */
+export const connections = pgTable(
+  'connections',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userAId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userBId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The pod they met in. */
+    podId: uuid()
+      .notNull()
+      .references(() => pods.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    disconnectedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('connections_pair_idx').on(table.userAId, table.userBId),
+    index('connections_user_b_id_idx').on(table.userBId),
+    check('connections_ordered_pair', sql`${table.userAId} < ${table.userBId}`),
+    pgPolicy('people can read their own connections', {
+      to: authenticatedRole,
+      for: 'select',
+      using: sql`${table.userAId} = ${authUid} or ${table.userBId} = ${authUid}`,
+    }),
+  ],
+);
+
+/** A largest set of 3+ members of one pod in which every pair picked each other. */
+export const connectionGroups = pgTable(
+  'connection_groups',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    podId: uuid()
+      .notNull()
+      .references(() => pods.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('connection_groups_pod_id_idx').on(table.podId),
+    pgPolicy('members can read their groups', {
+      to: authenticatedRole,
+      for: 'select',
+      using: isConnectionGroupMember(table.id),
+    }),
+  ],
+);
+
+export const connectionGroupMembers = pgTable(
+  'connection_group_members',
+  {
+    groupId: uuid()
+      .notNull()
+      .references(() => connectionGroups.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.userId] }),
+    index('connection_group_members_user_id_idx').on(table.userId),
+    pgPolicy('members can see who is in their groups', {
+      to: authenticatedRole,
+      for: 'select',
+      using: isConnectionGroupMember(table.groupId),
+    }),
+  ],
+);
+
+/** "Did any of you link up?" One answer per member per ended pod; it can be changed. */
+export const linkupCheckins = pgTable(
+  'linkup_checkins',
+  {
+    podId: uuid()
+      .notNull()
+      .references(() => pods.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    answer: linkupAnswerEnum().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.podId, table.userId] }),
+    pgPolicy('members can read their own check-ins', {
+      to: authenticatedRole,
+      for: 'select',
+      using: eq(table.userId, authUid),
     }),
   ],
 );

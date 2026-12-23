@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MESSAGE_MAX, listMessagesQuerySchema, sendMessageSchema } from './pods.schema.ts';
+import {
+  MESSAGE_MAX,
+  PICKS_MAX,
+  listMessagesQuerySchema,
+  saveCheckinSchema,
+  savePicksSchema,
+  sendMessageSchema,
+} from './pods.schema.ts';
 
 const clientId = '0b9d5a3e-8f3c-4b5e-9a39-0f1f2f3f4f5f';
 
@@ -39,5 +46,38 @@ describe('listMessagesQuerySchema', () => {
 
   it.each(['abc', '0', '-3', '1.5'])('rejects before=%s', (before) => {
     expect(listMessagesQuerySchema.safeParse({ before }).success).toBe(false);
+  });
+});
+
+const userId = (n: number) => `0b9d5a3e-8f3c-4b5e-9a39-0f1f2f3f4f${String(n).padStart(2, '0')}`;
+
+describe('savePicksSchema', () => {
+  it('accepts no picks and up to the max', () => {
+    expect(savePicksSchema.safeParse({ userIds: [] }).success).toBe(true);
+    const ids = Array.from({ length: PICKS_MAX }, (_, i) => userId(i));
+    expect(savePicksSchema.safeParse({ userIds: ids }).success).toBe(true);
+  });
+
+  it('rejects more than the max', () => {
+    const ids = Array.from({ length: PICKS_MAX + 1 }, (_, i) => userId(i));
+    expect(savePicksSchema.safeParse({ userIds: ids }).success).toBe(false);
+  });
+
+  it('rejects the same person twice', () => {
+    expect(savePicksSchema.safeParse({ userIds: [userId(1), userId(1)] }).success).toBe(false);
+  });
+
+  it('rejects ids that are not uuids', () => {
+    expect(savePicksSchema.safeParse({ userIds: ['sam'] }).success).toBe(false);
+  });
+});
+
+describe('saveCheckinSchema', () => {
+  it.each(['yes', 'no', 'planning'])('accepts %s', (answer) => {
+    expect(saveCheckinSchema.safeParse({ answer }).success).toBe(true);
+  });
+
+  it('rejects anything else', () => {
+    expect(saveCheckinSchema.safeParse({ answer: 'maybe' }).success).toBe(false);
   });
 });

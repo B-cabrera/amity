@@ -24,6 +24,9 @@ const membership = {
   conversationId: 'conversation-1',
   headline: 'You all like hiking and coffee!',
   closesAt: new Date('2026-12-31T02:00:00Z'),
+  introPrompt: 'What got you into hiking?',
+  introDeadline: new Date('2026-12-27T03:00:00Z'),
+  introPostedAt: new Date('2026-12-25T04:00:00Z'),
 };
 const sam = {
   id: 'user-123',
@@ -56,7 +59,10 @@ const withPod = (upcoming: unknown[] = []) => {
   useRls(
     [membership],
     upcoming,
-    [{ userId: 'user-123' }, { userId: 'user-456' }],
+    [
+      { userId: 'user-123', introPostedAt: new Date('2026-12-25T04:00:00Z') },
+      { userId: 'user-456', introPostedAt: null },
+    ],
     [{ slug: 'coffee' }, { slug: 'hiking' }],
   );
   useAdmin(
@@ -94,6 +100,10 @@ describe('getHome with an active pod', () => {
       headline: 'You all like hiking and coffee!',
       commonInterests: ['coffee', 'hiking'],
       closesAt: '2026-12-31T02:00:00.000Z',
+      introPrompt: 'What got you into hiking?',
+      introDeadline: '2026-12-27T03:00:00.000Z',
+      introPosted: true,
+      picks: [],
       members: [
         {
           id: 'user-123',
@@ -106,6 +116,7 @@ describe('getHome with an active pod', () => {
           bio: 'Trail runner',
           interests: ['coffee', 'hiking'],
           traits: [],
+          introPosted: true,
         },
         {
           id: 'user-456',
@@ -115,6 +126,7 @@ describe('getHome with an active pod', () => {
           bio: null,
           interests: ['coffee'],
           traits: ['funny'],
+          introPosted: false,
         },
       ],
     });
@@ -135,7 +147,7 @@ describe('getHome with an active pod', () => {
     await getHome(auth);
 
     expect(toSqlText(rls.argsOf(0, 'where')?.[0])).toBe(
-      '("pod_members"."user_id" = $1 and "pods"."status" = $2 and "pods"."closes_at" > $3)',
+      '("pod_members"."user_id" = $1 and "pod_members"."left_at" is null and "pods"."status" = $2 and "pods"."closes_at" > $3)',
     );
     expect(toSqlText(rls.argsOf(0, 'orderBy')?.[0])).toBe('"pods"."created_at" desc');
   });
@@ -161,7 +173,7 @@ describe('getHome with an active pod', () => {
 
     const [member] = home.pod!.members;
     expect(Object.keys(member!).sort()).toEqual(
-      ['age', 'avatar', 'bio', 'firstName', 'id', 'interests', 'traits'].sort(),
+      ['age', 'avatar', 'bio', 'firstName', 'id', 'interests', 'introPosted', 'traits'].sort(),
     );
     expect(JSON.stringify(home)).not.toMatch(/woman|high|ballard|2065550123|1998/);
 
@@ -219,7 +231,12 @@ describe('getHome without a pod', () => {
 
     const home = await getHome(auth);
 
-    expect(home).toEqual({ pod: null, nextDropAt: COMPUTED_DROP, unmatchedLastDrop: false });
+    expect(home).toEqual({
+      pod: null,
+      nextDropAt: COMPUTED_DROP,
+      unmatchedLastDrop: false,
+      lastPod: null,
+    });
     expect(admin.queries).toHaveLength(0);
   });
 

@@ -1,5 +1,6 @@
 import type { Gender } from '@amity/validation';
 import { podHeadline, type HeadlineNames } from '../matching/headline.ts';
+import { introPromptFor } from '../pods/introPrompt.ts';
 import type { Entrant, MatchConfig, MatchResult, Pod } from '../matching/types.ts';
 
 /** Pods whose members don't all share a city show this instead. */
@@ -26,6 +27,7 @@ export interface PlannedPod {
   city: string;
   pass: number;
   headline: string;
+  introPrompt: string;
   memberIds: string[];
   interestIds: number[];
 }
@@ -106,6 +108,7 @@ export function planDrop(
       city: podCity(pod),
       pass,
       headline: podHeadline(pod, names),
+      introPrompt: introPromptFor({ pass, commonInterests: pod.commonInterests }),
       memberIds: pod.members.map((m) => m.id),
       interestIds: pod.commonInterests.flatMap((slug) => {
         const id = interestIds.get(slug);
