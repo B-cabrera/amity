@@ -29,11 +29,17 @@
           "cameraPermission": "Amity uses your camera so you can take a profile picture.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "9c47ceb4-05f5-4ae9-803a-13dfa8f771bf"
+      }
     }
   }
 }
