@@ -5,4 +5,5 @@ export * from './profile.enums.ts';
 export * from './neighborhoods.ts';
 export * from './onboarding.schema.ts';
 export * from './pods.schema.ts';
+export * from './push.schema.ts';
 export * from './api.ts';

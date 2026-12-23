@@ -28,6 +28,8 @@ import {
   LINKUP_ANSWERS,
   MESSAGE_KINDS,
   MESSAGE_MAX,
+  PUSH_PLATFORMS,
+  PUSH_TOKEN_MAX,
   WAITLIST_CITY_MAX,
 } from '@amity/validation';
 
@@ -326,6 +328,8 @@ export const pods = pgTable(
     endedAt: timestamp({ withTimezone: true }),
     /** When the reveal (connections and groups) was worked out; it runs once per pod. */
     revealedAt: timestamp({ withTimezone: true }),
+    /** When the intro reminder push went out to members who hadn't posted; it goes out once. */
+    introRemindedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -352,6 +356,8 @@ export const podMembers = pgTable(
     introPostedAt: timestamp({ withTimezone: true }),
     /** Set when the member leaves; they can't pick or be picked, and can't read the chat. */
     leftAt: timestamp({ withTimezone: true }),
+    /** The last chat-message push this member got for the pod; limits them to one per cooldown. */
+    lastChatPushAt: timestamp({ withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.podId, table.userId] }),
@@ -507,3 +513,25 @@ export const linkupCheckins = pgTable(
     }),
   ],
 );
+
+export const pushPlatformEnum = pgEnum('push_platform', PUSH_PLATFORMS);
+
+/**
+ * Expo push tokens, one row per device. A token is unique: when a device signs in to another
+ * account, its row moves to that account. Server-only: RLS is on with no policy and no grants, so
+ * only the backend's admin connection reads or writes it.
+ */
+export const pushTokens = pgTable(
+  'push_tokens',
+  {
+    token: varchar({ length: PUSH_TOKEN_MAX }).primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    platform: pushPlatformEnum().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Bumped each time the app registers the token, i.e. on each sign-in or launch. */
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('push_tokens_user_id_idx').on(table.userId)],
+).enableRLS();
