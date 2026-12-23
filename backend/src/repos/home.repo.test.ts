@@ -1,0 +1,285 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { User } from '@supabase/supabase-js';
+import { getHome } from './home.repo.ts';
+import * as avatar from '../util/avatar.ts';
+import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
+
+const state = vi.hoisted(() => ({ rls: {} as object, admin: {} as object }));
+
+vi.mock('../db/index.ts', () => ({
+  get admin() {
+    return state.admin;
+  },
+  dbAs: () => ({ rls: (work: (tx: object) => unknown) => work(state.rls) }),
+}));
+vi.mock('../util/avatar.ts');
+
+const auth = { user: { id: 'user-123' } as User, accessToken: 'token' };
+const NOW = new Date('2026-12-21T18:00:00Z'); // a Monday
+// the computed drop: the Thursday after, 7pm in Los Angeles
+const COMPUTED_DROP = '2026-12-25T03:00:00.000Z';
+
+const membership = {
+  id: 'pod-1',
+  conversationId: 'conversation-1',
+  headline: 'You all like hiking and coffee!',
+  closesAt: new Date('2026-12-31T02:00:00Z'),
+};
+const sam = {
+  id: 'user-123',
+  firstName: 'Sam',
+  bio: 'Trail runner',
+  avatarPath: 'user-123/avatar/a.jpg',
+  birthdate: '1998-12-21',
+};
+const alex = {
+  id: 'user-456',
+  firstName: 'Alex',
+  bio: null,
+  avatarPath: null,
+  birthdate: '2000-12-22',
+};
+
+let rls: ReturnType<typeof fakeDb>;
+let admin: ReturnType<typeof fakeDb>;
+const useRls = (...results: unknown[][]) => {
+  rls = fakeDb(results);
+  state.rls = rls.db;
+};
+const useAdmin = (...results: unknown[][]) => {
+  admin = fakeDb(results);
+  state.admin = admin.db;
+};
+
+/** The caller's pod with Sam (the caller) and Alex in it, and the profile rows that go with it. */
+const withPod = (upcoming: unknown[] = []) => {
+  useRls(
+    [membership],
+    upcoming,
+    [{ userId: 'user-123' }, { userId: 'user-456' }],
+    [{ slug: 'coffee' }, { slug: 'hiking' }],
+  );
+  useAdmin(
+    [alex, sam],
+    [
+      { userId: 'user-123', slug: 'coffee' },
+      { userId: 'user-456', slug: 'coffee' },
+      { userId: 'user-123', slug: 'hiking' },
+    ],
+    [{ userId: 'user-456', slug: 'funny' }],
+  );
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+  useRls();
+  useAdmin();
+  vi.mocked(avatar.signAvatar).mockImplementation(async (_auth, path) => ({
+    url: `https://signed/${path}`,
+    cacheKey: path,
+  }));
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe('getHome with an active pod', () => {
+  it('returns the pod with everyone in it, the caller included', async () => {
+    withPod();
+
+    const home = await getHome(auth);
+
+    expect(home.pod).toEqual({
+      id: 'pod-1',
+      conversationId: 'conversation-1',
+      headline: 'You all like hiking and coffee!',
+      commonInterests: ['coffee', 'hiking'],
+      closesAt: '2026-12-31T02:00:00.000Z',
+      members: [
+        {
+          id: 'user-123',
+          firstName: 'Sam',
+          avatar: {
+            url: 'https://signed/user-123/avatar/a.jpg',
+            cacheKey: 'user-123/avatar/a.jpg',
+          },
+          age: 28,
+          bio: 'Trail runner',
+          interests: ['coffee', 'hiking'],
+          traits: [],
+        },
+        {
+          id: 'user-456',
+          firstName: 'Alex',
+          avatar: null,
+          age: 25,
+          bio: null,
+          interests: ['coffee'],
+          traits: ['funny'],
+        },
+      ],
+    });
+    expect(home.unmatchedLastDrop).toBe(false);
+  });
+
+  it('lists members in the pod’s order, not the order the profiles come back in', async () => {
+    withPod();
+
+    const home = await getHome(auth);
+
+    expect(home.pod?.members.map((member) => member.id)).toEqual(['user-123', 'user-456']);
+  });
+
+  it('only reads the caller’s active pod, newest first', async () => {
+    withPod();
+
+    await getHome(auth);
+
+    expect(toSqlText(rls.argsOf(0, 'where')?.[0])).toBe(
+      '("pod_members"."user_id" = $1 and "pods"."status" = $2)',
+    );
+    expect(toSqlText(rls.argsOf(0, 'orderBy')?.[0])).toBe('"pods"."created_at" desc');
+  });
+
+  it('never reads or returns gender, energy, neighborhood, phone or the birthdate', async () => {
+    useRls([membership], [], [{ userId: 'user-123' }], []);
+    // even a row that carries more than was asked for must not leak into the response
+    useAdmin(
+      [
+        {
+          ...sam,
+          gender: 'woman',
+          energy: 'high',
+          neighborhood: 'ballard',
+          phone: '+12065550123',
+        },
+      ],
+      [],
+      [],
+    );
+
+    const home = await getHome(auth);
+
+    const [member] = home.pod!.members;
+    expect(Object.keys(member!).sort()).toEqual(
+      ['age', 'avatar', 'bio', 'firstName', 'id', 'interests', 'traits'].sort(),
+    );
+    expect(JSON.stringify(home)).not.toMatch(/woman|high|ballard|2065550123|1998/);
+
+    const [selected] = admin.argsOf(0, 'select') as [Record<string, unknown>];
+    expect(Object.keys(selected).sort()).toEqual(
+      ['avatarPath', 'bio', 'birthdate', 'firstName', 'id'].sort(),
+    );
+  });
+
+  it('reads podmates’ fields only for the members of the caller’s pod', async () => {
+    withPod();
+
+    await getHome(auth);
+
+    expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe('"users"."id" in ($1, $2)');
+    expect(toSqlText(admin.argsOf(1, 'where')?.[0])).toBe('"user_interests"."user_id" in ($1, $2)');
+    expect(toSqlText(admin.argsOf(2, 'where')?.[0])).toBe('"user_traits"."user_id" in ($1, $2)');
+    expect(rls.queries).toHaveLength(4);
+    expect(admin.queries).toHaveLength(3);
+  });
+
+  it('leaves out a member photo that cannot be signed instead of failing the screen', async () => {
+    withPod();
+    vi.mocked(avatar.signAvatar).mockRejectedValue(new Error('Could not sign avatar URL: nope'));
+
+    const home = await getHome(auth);
+
+    expect(home.pod?.members.map((member) => member.avatar)).toEqual([null, null]);
+    expect(home.pod?.members).toHaveLength(2);
+  });
+
+  it('leaves out a member whose profile is missing a name or birthdate', async () => {
+    useRls([membership], [], [{ userId: 'user-123' }, { userId: 'user-456' }], []);
+    useAdmin([sam, { ...alex, birthdate: null }], [], []);
+
+    const home = await getHome(auth);
+
+    expect(home.pod?.members.map((member) => member.id)).toEqual(['user-123']);
+  });
+
+  it('is not reported as unmatched, and does not look at drop entries', async () => {
+    withPod();
+
+    const home = await getHome(auth);
+
+    expect(home.unmatchedLastDrop).toBe(false);
+    // membership, next drop, members, common interests: no drop entry query
+    expect(rls.queries).toHaveLength(4);
+  });
+});
+
+describe('getHome without a pod', () => {
+  it('returns no pod and reads no profiles', async () => {
+    useRls([], [], []);
+
+    const home = await getHome(auth);
+
+    expect(home).toEqual({ pod: null, nextDropAt: COMPUTED_DROP, unmatchedLastDrop: false });
+    expect(admin.queries).toHaveLength(0);
+  });
+
+  it('is unmatched when the most recent drop entry was unmatched', async () => {
+    useRls([], [], [{ status: 'unmatched' }]);
+
+    expect((await getHome(auth)).unmatchedLastDrop).toBe(true);
+  });
+
+  it('is not unmatched when the most recent drop entry was matched', async () => {
+    useRls([], [], [{ status: 'matched' }]);
+
+    expect((await getHome(auth)).unmatchedLastDrop).toBe(false);
+  });
+
+  it('is not unmatched for someone who was never in a drop', async () => {
+    useRls([], [], []);
+
+    expect((await getHome(auth)).unmatchedLastDrop).toBe(false);
+  });
+
+  it('looks at the caller’s latest entry by when its drop was scheduled', async () => {
+    useRls([], [], [{ status: 'unmatched' }]);
+
+    await getHome(auth);
+
+    expect(toSqlText(rls.argsOf(2, 'where')?.[0])).toBe('"drop_entries"."user_id" = $1');
+    expect(toSqlText(rls.argsOf(2, 'orderBy')?.[0])).toBe('"drops"."scheduled_at" desc');
+    expect(rls.argsOf(2, 'limit')).toEqual([1]);
+  });
+});
+
+describe('getHome next drop', () => {
+  it('is the earliest drop that has not run yet', async () => {
+    useRls([], [{ scheduledAt: new Date('2026-12-24T03:00:00Z') }], []);
+
+    expect((await getHome(auth)).nextDropAt).toBe('2026-12-24T03:00:00.000Z');
+
+    expect(toSqlText(rls.argsOf(1, 'where')?.[0])).toBe(
+      '("drops"."completed_at" is null and "drops"."scheduled_at" > $1)',
+    );
+    expect(toSqlText(rls.argsOf(1, 'orderBy')?.[0])).toBe('"drops"."scheduled_at" asc');
+    expect(rls.argsOf(1, 'limit')).toEqual([1]);
+  });
+
+  it('is computed from the schedule when no drop is waiting', async () => {
+    useRls([], [], []);
+
+    expect((await getHome(auth)).nextDropAt).toBe(COMPUTED_DROP);
+  });
+
+  it('comes from the table for someone in a pod too', async () => {
+    withPod([{ scheduledAt: new Date('2026-12-24T03:00:00Z') }]);
+
+    expect((await getHome(auth)).nextDropAt).toBe('2026-12-24T03:00:00.000Z');
+  });
+
+  it('is computed for someone in a pod when no drop is waiting', async () => {
+    withPod();
+
+    expect((await getHome(auth)).nextDropAt).toBe(COMPUTED_DROP);
+  });
+});
