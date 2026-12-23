@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { registerPushTokenSchema, removePushTokenSchema } from './push.schema.ts';
 import { refreshSessionSchema, requestOtpSchema, verifyOtpSchema } from './auth.schema.ts';
 import type { SessionResponse } from './auth.schema.ts';
 import { editProfileSchema, setAvatarSchema } from './user.schema.ts';
@@ -163,6 +164,20 @@ export const api = {
     getHome: endpoint<HomeResponse>()({
       method: 'GET',
       path: '/me/home',
+      protected: true,
+    }),
+    /** Saves this device's Expo push token for the caller; 204. Re-sending it refreshes it. */
+    registerPushToken: endpoint()({
+      method: 'PUT',
+      path: '/me/push-token',
+      body: registerPushTokenSchema,
+      protected: true,
+    }),
+    /** Removes this device's push token; 204 even when it wasn't saved. */
+    removePushToken: endpoint()({
+      method: 'DELETE',
+      path: '/me/push-token',
+      body: removePushTokenSchema,
       protected: true,
     }),
   },
