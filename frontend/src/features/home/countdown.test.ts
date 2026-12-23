@@ -3,6 +3,8 @@ import {
   ELAPSED_RETRY_MS,
   formatClosesIn,
   formatDropsIn,
+  formatDropWeekday,
+  formatIntroDue,
   formatDropTime,
   formatDuration,
   msUntil,
@@ -39,6 +41,24 @@ describe('formatClosesIn', () => {
     expect(formatClosesIn(30_000)).toBe('Closes in less than a minute');
     expect(formatClosesIn(0)).toBe('Closing now');
     expect(formatClosesIn(-5_000)).toBe('Closing now');
+  });
+});
+
+describe('formatIntroDue', () => {
+  it('prefixes the duration', () => {
+    expect(formatIntroDue(days(1) + hours(20))).toBe('Intro due in 1d 20h');
+  });
+
+  it('handles the last minute and the deadline', () => {
+    expect(formatIntroDue(30_000)).toBe('Intro due in less than a minute');
+    expect(formatIntroDue(0)).toBe('Intro due now');
+    expect(formatIntroDue(-1)).toBe('Intro due now');
+  });
+});
+
+describe('formatDropWeekday', () => {
+  it('names just the weekday', () => {
+    expect(formatDropWeekday('2027-01-08T03:00:00.000Z')).toMatch(/^(Thursday|Friday)$/);
   });
 });
 

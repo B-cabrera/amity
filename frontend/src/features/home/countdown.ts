@@ -27,16 +27,26 @@ export function formatClosesIn(ms: number) {
   return ms < MINUTE_MS ? 'Closes in less than a minute' : `Closes in ${formatDuration(ms)}`;
 }
 
+/** The pod card's "Intro due in 1d 20h". */
+export function formatIntroDue(ms: number) {
+  if (ms <= 0) return 'Intro due now';
+  return ms < MINUTE_MS ? 'Intro due in less than a minute' : `Intro due in ${formatDuration(ms)}`;
+}
+
 /** The "in 2d 5h" beside a drop time. */
 export function formatDropsIn(ms: number) {
   if (ms <= 0) return 'Dropping now';
   return ms < MINUTE_MS ? 'Drops in less than a minute' : `Drops in ${formatDuration(ms)}`;
 }
 
+/** "Thursday", in the device's time zone. */
+export const formatDropWeekday = (dropAt: string) =>
+  new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date(dropAt));
+
 /** "Thursday at 7 PM", in the device's time zone (the drop is 7 PM Pacific, where Amity runs). */
 export function formatDropTime(dropAt: string) {
   const date = new Date(dropAt);
-  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(date);
+  const weekday = formatDropWeekday(dropAt);
   const parts = new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: 'numeric',
