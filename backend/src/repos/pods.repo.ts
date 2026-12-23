@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { StatusCodes } from 'http-status-codes';
 import {
   ErrorCode,
@@ -53,6 +53,14 @@ async function findMembership(tx: Transaction, auth: AuthLocals, podId: string) 
 
 type Membership = NonNullable<Awaited<ReturnType<typeof findMembership>>>;
 
+/**
+ * Holds a share lock on the pod row while it's still active and open, for the writes below. The job
+ * that ends a pod takes this row `for update` before it reads intros and picks for the reveal, so a
+ * write either lands before the reveal reads it or waits and then finds the pod ended.
+ */
+const podStillOpen = (podId: string, now: Date) =>
+  sql`exists (select 1 from ${pods} where ${pods.id} = ${podId} and ${pods.status} = 'active' and ${pods.closesAt} > ${now} for share)`;
+
 /** A pod past its close time is over even before the next drop marks it closed. */
 const isOver = (pod: Pick<Membership, 'status' | 'closesAt'>, now: Date) =>
   pod.status !== 'active' || pod.closesAt <= now;
@@ -82,6 +90,7 @@ export async function postIntro(
           eq(podMembers.userId, auth.user.id),
           isNull(podMembers.introPostedAt),
           isNull(podMembers.leftAt),
+          podStillOpen(podId, now),
         ),
       )
       .returning({ userId: podMembers.userId });
@@ -130,19 +139,24 @@ export async function leavePod(auth: AuthLocals, podId: string): Promise<void> {
   const membership = await dbAs(auth).rls((tx) => findMembership(tx, auth, podId));
   if (!membership) throw NO_POD();
   if (membership.leftAt) return;
-  if (isOver(membership, new Date())) throw POD_ENDED();
+  const now = new Date();
+  if (isOver(membership, now)) throw POD_ENDED();
 
   await admin.transaction(async (tx) => {
-    await tx
+    const left = await tx
       .update(podMembers)
-      .set({ leftAt: new Date() })
+      .set({ leftAt: now })
       .where(
         and(
           eq(podMembers.podId, podId),
           eq(podMembers.userId, auth.user.id),
           isNull(podMembers.leftAt),
+          podStillOpen(podId, now),
         ),
-      );
+      )
+      .returning({ userId: podMembers.userId });
+    // ended (or left) since the check above; nothing to drop
+    if (left.length === 0) return;
     await tx
       .delete(connectionPicks)
       .where(
@@ -166,7 +180,8 @@ export async function savePicks(
   const membership = await dbAs(auth).rls((tx) => findMembership(tx, auth, podId));
   if (!membership || membership.leftAt) throw NO_POD();
   if (!membership.introPostedAt) throw INTRO_REQUIRED();
-  if (isOver(membership, new Date())) throw POD_ENDED();
+  const now = new Date();
+  if (isOver(membership, now)) throw POD_ENDED();
 
   await admin.transaction(async (tx) => {
     if (userIds.length > 0) {
@@ -180,6 +195,7 @@ export async function savePicks(
             inArray(podMembers.userId, userIds),
             isNull(podMembers.leftAt),
             isNotNull(podMembers.introPostedAt),
+            podStillOpen(podId, now),
           ),
         )
         .for('share');

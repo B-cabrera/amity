@@ -109,14 +109,14 @@ describe('postIntro', () => {
     });
   });
 
-  it('only claims the caller’s own row, and only while the intro is unposted and they have not left', async () => {
+  it('only claims the caller’s own row, while the intro is unposted, they have not left and the pod is still open (locked)', async () => {
     useRls([membership(noIntro)]);
     useAdmin([{ userId: 'user-123' }], [introRow()]);
 
     await postIntro(auth, podId, request);
 
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe(
-      '("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."intro_posted_at" is null and "pod_members"."left_at" is null)',
+      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."intro_posted_at" is null and "pod_members"."left_at" is null and exists (select 1 from "pods" where "pods"."id" = $3 and "pods"."status" = 'active' and "pods"."closes_at" > $4 for share))`,
     );
   });
 
@@ -219,14 +219,15 @@ describe('postIntro', () => {
 describe('leavePod', () => {
   it('marks the caller as left and drops their picks and the picks of them, in one transaction', async () => {
     useRls([membership()]);
+    useAdmin([{ userId: 'user-123' }]);
 
     await leavePod(auth, podId);
 
     expect(state.transactions).toBe(1);
-    expect(methodsOf(0)).toEqual(['update', 'set', 'where']);
+    expect(methodsOf(0)).toEqual(['update', 'set', 'where', 'returning']);
     expect(admin.argsOf(0, 'set')).toEqual([{ leftAt: NOW }]);
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe(
-      '("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."left_at" is null)',
+      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" = $2 and "pod_members"."left_at" is null and exists (select 1 from "pods" where "pods"."id" = $3 and "pods"."status" = 'active' and "pods"."closes_at" > $4 for share))`,
     );
     expect(methodsOf(1)).toEqual(['delete', 'where']);
     expect(admin.queries[1]![0]!.args).toEqual([connectionPicks]);
@@ -237,12 +238,22 @@ describe('leavePod', () => {
 
   it('is quiet: no message is saved and the pod is left active', async () => {
     useRls([membership()]);
+    useAdmin([{ userId: 'user-123' }]);
 
     await leavePod(auth, podId);
 
-    // only the member row is updated and picks deleted; no insert, and `pods` is never touched
+    // only the member row is updated and picks deleted; no insert, and `pods` is only read (locked)
     expect(admin.queries.map((query) => query[0]!.method)).toEqual(['update', 'delete']);
     expect(JSON.stringify(admin.argsOf(0, 'set'))).not.toMatch(/status|dissolve/);
+  });
+
+  it('drops no picks when the pod ended (or they left) between the check and the write', async () => {
+    useRls([membership()]);
+    useAdmin([]);
+
+    await expect(leavePod(auth, podId)).resolves.toBeUndefined();
+
+    expect(admin.queries.map((query) => query[0]!.method)).toEqual(['update']);
   });
 
   it('is fine to do twice, and then changes nothing', async () => {
@@ -300,14 +311,14 @@ describe('savePicks', () => {
     ]);
   });
 
-  it('checks that every pick is a current member who posted an intro, and locks those rows', async () => {
+  it('checks that every pick is a current member who posted an intro in a still-open pod, and locks those rows', async () => {
     useRls([membership()]);
     useAdmin([{ userId: alex }], [], []);
 
     await savePicks(auth, podId, { userIds: [alex] });
 
     expect(toSqlText(admin.argsOf(0, 'where')?.[0])).toBe(
-      '("pod_members"."pod_id" = $1 and "pod_members"."user_id" in ($2) and "pod_members"."left_at" is null and "pod_members"."intro_posted_at" is not null)',
+      `("pod_members"."pod_id" = $1 and "pod_members"."user_id" in ($2) and "pod_members"."left_at" is null and "pod_members"."intro_posted_at" is not null and exists (select 1 from "pods" where "pods"."id" = $3 and "pods"."status" = 'active' and "pods"."closes_at" > $4 for share))`,
     );
     expect(admin.argsOf(0, 'for')).toEqual(['share']);
   });
