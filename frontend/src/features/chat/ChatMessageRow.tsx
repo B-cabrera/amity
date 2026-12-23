@@ -30,6 +30,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       ) : null}
       {message.kind === 'system' ? (
         <Text className="px-6 text-center text-sm text-muted-foreground">{message.body}</Text>
+      ) : message.kind === 'prompt' ? (
+        <PromptCard body={message.body} />
       ) : mine ? (
         <OwnMessage message={message} endsGroup={endsGroup} onRetry={onRetry} />
       ) : (
@@ -41,6 +43,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 {sender?.firstName ?? 'Former member'}
               </Text>
             ) : null}
+            {message.kind === 'intro' ? <IntroLabel className="pl-3" /> : null}
             <View
               className={cn('rounded-2xl bg-secondary px-3 py-2', endsGroup && 'rounded-bl-md')}
             >
@@ -71,6 +74,7 @@ function OwnMessage({
       accessibilityRole={failed ? 'button' : undefined}
       accessibilityHint={failed ? 'Sends the message again' : undefined}
     >
+      {message.kind === 'intro' ? <IntroLabel className="pr-1" /> : null}
       <View
         className={cn(
           'max-w-[75%] rounded-2xl bg-primary px-3 py-2',
@@ -87,5 +91,27 @@ function OwnMessage({
         <Text className="pr-1 text-xs text-muted-foreground">Sending…</Text>
       ) : null}
     </Pressable>
+  );
+}
+
+function IntroLabel({ className }: { className?: string }) {
+  return (
+    <Text
+      className={cn('text-[11px] font-semibold uppercase tracking-wide text-primary', className)}
+    >
+      Intro
+    </Text>
+  );
+}
+
+/** The daily icebreaker: a card in the middle, set apart from system notes and bubbles. */
+function PromptCard({ body }: { body: string }) {
+  return (
+    <View className="mx-6 items-center gap-1 rounded-2xl border border-border bg-card px-4 py-3">
+      <Text className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+        Daily prompt
+      </Text>
+      <Text className="text-center font-medium text-card-foreground">{body}</Text>
+    </View>
   );
 }

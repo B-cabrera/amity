@@ -10,12 +10,14 @@ type ComposerProps = {
   onSend: (text: string) => void;
   /** False until the conversation has loaded. */
   ready: boolean;
+  /** The chat is read-only, e.g. once the pod has ended. */
+  disabled?: boolean;
 };
 
-export function Composer({ onSend, ready }: ComposerProps) {
+export function Composer({ onSend, ready, disabled = false }: ComposerProps) {
   const [text, setText] = useState('');
   const { canSend, remaining, showRemaining } = composerState(text);
-  const enabled = ready && canSend;
+  const enabled = ready && canSend && !disabled;
 
   const send = () => {
     if (!enabled) return;
@@ -29,9 +31,13 @@ export function Composer({ onSend, ready }: ComposerProps) {
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder="Message your pod"
+          placeholder={disabled ? 'This chat is read-only' : 'Message your pod'}
+          editable={!disabled}
           multiline
-          className="max-h-32 min-h-10 rounded-2xl border border-input px-3 py-2 text-base text-foreground"
+          className={cn(
+            'max-h-32 min-h-10 rounded-2xl border border-input px-3 py-2 text-base text-foreground',
+            disabled && 'opacity-50',
+          )}
           placeholderClassName="text-muted-foreground"
           accessibilityLabel="Message"
         />
