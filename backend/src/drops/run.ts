@@ -78,7 +78,14 @@ export async function loadDropInput(db: Db): Promise<DropInput> {
       .from(userTraits)
       .innerJoin(traits, eq(traits.id, userTraits.traitId)),
     db
-      .select({ podId: podMembers.podId, userId: podMembers.userId, status: pods.status })
+      .select({
+        podId: podMembers.podId,
+        userId: podMembers.userId,
+        podStatus: pods.status,
+        formedAt: pods.createdAt,
+        introPostedAt: podMembers.introPostedAt,
+        leftAt: podMembers.leftAt,
+      })
       .from(podMembers)
       .innerJoin(pods, eq(pods.id, podMembers.podId)),
     db
@@ -98,7 +105,10 @@ export async function loadDropInput(db: Db): Promise<DropInput> {
     podMembers: memberRows.map((m) => ({
       podId: m.podId,
       userId: m.userId,
-      active: m.status === 'active',
+      podStatus: m.podStatus,
+      formedAt: m.formedAt,
+      introPosted: m.introPostedAt !== null,
+      left: m.leftAt !== null,
     })),
     lastEntries,
   };

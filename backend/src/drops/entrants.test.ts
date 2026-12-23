@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildEntrants, dropDate, type DropInput, type UserRow } from './entrants.ts';
+import {
+  buildEntrants,
+  dropDate,
+  droppedByDissolvedPod,
+  type DropInput,
+  type PodMemberRow,
+  type UserRow,
+} from './entrants.ts';
 
 // Thu Dec 24 2026, 7pm PST (already Friday in UTC)
 const DROP_AT = new Date('2026-12-25T03:00:00Z');
@@ -12,6 +19,23 @@ const user = (id: string, overrides: Partial<UserRow> = {}): UserRow => ({
   energy: 'in_between',
   neighborhood: 'ballard',
   profileCompletedAt: new Date('2026-12-01T00:00:00Z'),
+  ...overrides,
+});
+
+const WEEK_AGO = new Date('2026-12-18T03:00:00Z');
+const TWO_WEEKS_AGO = new Date('2026-12-11T03:00:00Z');
+
+const membership = (
+  podId: string,
+  userId: string,
+  overrides: Partial<PodMemberRow> = {},
+): PodMemberRow => ({
+  podId,
+  userId,
+  podStatus: 'closed',
+  formedAt: WEEK_AGO,
+  introPosted: true,
+  left: false,
   ...overrides,
 });
 
@@ -114,14 +138,31 @@ describe('buildEntrants', () => {
       input({
         users: [user('in-pod'), user('pod-closed'), user('pod-dissolved'), user('new')],
         podMembers: [
-          { podId: 'p1', userId: 'in-pod', active: true },
-          { podId: 'p2', userId: 'pod-closed', active: false },
-          { podId: 'p3', userId: 'pod-dissolved', active: false },
+          membership('p1', 'in-pod', { podStatus: 'active' }),
+          membership('p2', 'pod-closed', { podStatus: 'closed' }),
+          membership('p3', 'pod-dissolved', { podStatus: 'dissolved' }),
         ],
       }),
       DROP_AT,
     );
     expect(entrants.map((e) => e.id)).toEqual(['pod-closed', 'pod-dissolved', 'new']);
+  });
+
+  it('frees a member who left a pod that is still active, but keeps them apart from it', () => {
+    const entrants = byId(
+      buildEntrants(
+        input({
+          users: [user('left'), user('stayed')],
+          podMembers: [
+            membership('p1', 'left', { podStatus: 'active', left: true }),
+            membership('p1', 'stayed', { podStatus: 'active' }),
+          ],
+        }),
+        DROP_AT,
+      ),
+    );
+    expect([...entrants.keys()]).toEqual(['left']);
+    expect([...entrants.get('left')!.excluded]).toEqual(['stayed']);
   });
 
   it('excludes everyone a user has ever shared a pod with, both ways', () => {
@@ -130,11 +171,11 @@ describe('buildEntrants', () => {
         input({
           users: [user('a'), user('b'), user('c'), user('d'), user('e')],
           podMembers: [
-            { podId: 'old1', userId: 'a', active: false },
-            { podId: 'old1', userId: 'b', active: false },
-            { podId: 'old1', userId: 'c', active: false },
-            { podId: 'old2', userId: 'a', active: false },
-            { podId: 'old2', userId: 'd', active: false },
+            membership('old1', 'a'),
+            membership('old1', 'b', { left: true }),
+            membership('old1', 'c'),
+            membership('old2', 'a', { podStatus: 'dissolved' }),
+            membership('old2', 'd', { podStatus: 'dissolved' }),
           ],
         }),
         DROP_AT,
@@ -165,11 +206,51 @@ describe('buildEntrants', () => {
     expect(entrants.get('new')!.priority).toBe(0);
   });
 
+  it('gives priority to users whose last pod dissolved after they posted an intro', () => {
+    const entrants = byId(
+      buildEntrants(
+        input({
+          users: [user('posted'), user('silent'), user('left'), user('closed'), user('older')],
+          podMembers: [
+            membership('p1', 'posted', { podStatus: 'dissolved' }),
+            membership('p1', 'silent', { podStatus: 'dissolved', introPosted: false }),
+            membership('p1', 'left', { podStatus: 'dissolved', left: true }),
+            membership('p2', 'closed', { podStatus: 'closed' }),
+            // dissolved two weeks ago, but a pod since then closed normally
+            membership('p3', 'older', { podStatus: 'dissolved', formedAt: TWO_WEEKS_AGO }),
+            membership('p4', 'older', { podStatus: 'closed' }),
+          ],
+        }),
+        DROP_AT,
+      ),
+    );
+    expect(Object.fromEntries([...entrants].map(([id, e]) => [id, e.priority]))).toEqual({
+      posted: 1,
+      silent: 0,
+      left: 0,
+      closed: 0,
+      older: 0,
+    });
+  });
+
   it('always includes their own gender in openTo', () => {
     const [entrant] = buildEntrants(
       input({ users: [user('a', { gender: 'nonbinary', openToGenders: ['woman'] })] }),
       DROP_AT,
     );
     expect([...entrant.openTo].sort()).toEqual(['nonbinary', 'woman']);
+  });
+});
+
+describe('droppedByDissolvedPod', () => {
+  it("looks only at each user's most recent pod", () => {
+    expect(
+      droppedByDissolvedPod([
+        membership('old', 'a', { podStatus: 'closed', formedAt: TWO_WEEKS_AGO }),
+        membership('new', 'a', { podStatus: 'dissolved' }),
+        membership('old', 'b', { podStatus: 'dissolved', formedAt: TWO_WEEKS_AGO }),
+        membership('new', 'b', { podStatus: 'active' }),
+      ]),
+    ).toEqual(new Set(['a']));
   });
 });

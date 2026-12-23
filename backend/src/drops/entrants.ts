@@ -13,6 +13,17 @@ export interface UserRow {
   profileCompletedAt: Date | null;
 }
 
+/** One pod membership as the drop job loads it. */
+export interface PodMemberRow {
+  podId: string;
+  userId: string;
+  podStatus: 'active' | 'dissolved' | 'closed';
+  /** When the pod formed. */
+  formedAt: Date;
+  introPosted: boolean;
+  left: boolean;
+}
+
 /** Everything the drop job reads before matching. */
 export interface DropInput {
   users: UserRow[];
@@ -20,7 +31,7 @@ export interface DropInput {
   interests: { userId: string; slug: string; category: string }[];
   traits: { userId: string; slug: string }[];
   /** Every pod membership, past and present. */
-  podMembers: { podId: string; userId: string; active: boolean }[];
+  podMembers: PodMemberRow[];
   /** Each user's most recent drop entry. */
   lastEntries: { userId: string; status: 'matched' | 'unmatched' }[];
 }
@@ -48,15 +59,36 @@ const group = <T, V>(rows: T[], key: (row: T) => string, value: (row: T) => V) =
 };
 
 /**
+ * Users whose most recent pod dissolved after they posted their intro (and stayed): the pod fell
+ * through for reasons other than them, so they go first next time.
+ */
+export function droppedByDissolvedPod(podMembers: readonly PodMemberRow[]): Set<string> {
+  const latest = new Map<string, PodMemberRow>();
+  for (const m of podMembers) {
+    const current = latest.get(m.userId);
+    if (!current || m.formedAt > current.formedAt) latest.set(m.userId, m);
+  }
+  return new Set(
+    [...latest.values()]
+      .filter((m) => m.podStatus === 'dissolved' && m.introPosted && !m.left)
+      .map((m) => m.userId),
+  );
+}
+
+/**
  * Ready users as matcher entrants. Ready means onboarding is complete, the user has a covered
- * neighborhood (not the waitlist) and isn't in an active pod. Everyone they've ever shared a pod
- * with is excluded; a user left unmatched by their last drop gets priority.
+ * neighborhood (not the waitlist) and isn't still in an active pod (leaving one frees them).
+ * Everyone they've ever shared a pod with is excluded, including members who left. A user left
+ * unmatched by their last drop, or whose last pod dissolved after they posted an intro, gets
+ * priority.
  */
 export function buildEntrants(input: DropInput, dropAt: Date): Entrant[] {
   const today = dropDate(dropAt);
   const empty = new Set<never>();
 
-  const inActivePod = new Set(input.podMembers.filter((m) => m.active).map((m) => m.userId));
+  const inActivePod = new Set(
+    input.podMembers.filter((m) => m.podStatus === 'active' && !m.left).map((m) => m.userId),
+  );
   const membersByPod = group(
     input.podMembers,
     (m) => m.podId,
@@ -88,6 +120,7 @@ export function buildEntrants(input: DropInput, dropAt: Date): Entrant[] {
   const unmatchedLast = new Set(
     input.lastEntries.filter((e) => e.status === 'unmatched').map((e) => e.userId),
   );
+  const dissolvedLast = droppedByDissolvedPod(input.podMembers);
 
   const entrants: Entrant[] = [];
   for (const user of input.users) {
@@ -109,7 +142,7 @@ export function buildEntrants(input: DropInput, dropAt: Date): Entrant[] {
       city: home.city,
       lat: home.lat,
       lng: home.lng,
-      priority: unmatchedLast.has(user.id) ? 1 : 0,
+      priority: unmatchedLast.has(user.id) || dissolvedLast.has(user.id) ? 1 : 0,
       excluded: podmates.get(user.id) ?? empty,
     });
   }
