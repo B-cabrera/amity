@@ -73,6 +73,12 @@ export default function Chat() {
   );
   useLiveMessages(conversationId, messages.isSuccess);
 
+  // intros picked up by a catch-up fetch don't refresh home, so check who can be picked now
+  const openPicks = useCallback(() => {
+    setPicking(true);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.me.home });
+  }, [queryClient]);
+
   const pod = access.state === 'gate' || access.state === 'chat' ? access.pod : undefined;
   const members = useMemo(() => new Map(pod?.members.map((m) => [m.id, m])), [pod]);
   const rows = useMemo(
@@ -101,12 +107,7 @@ export default function Chat() {
     <ChatHeader
       pod={pod}
       actions={
-        pod ? (
-          <PodMenu
-            pod={pod}
-            onPick={access.state === 'chat' ? () => setPicking(true) : undefined}
-          />
-        ) : null
+        pod ? <PodMenu pod={pod} onPick={access.state === 'chat' ? openPicks : undefined} /> : null
       }
     />
   );
