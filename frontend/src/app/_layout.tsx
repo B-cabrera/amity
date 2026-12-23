@@ -12,6 +12,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { queryClient } from '@/api/queryClient';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { useSessionRoute, type SessionRoute } from '@/auth/useSessionRoute';
+import { PushNotifications } from '@/features/push/PushNotifications';
 import { NAV_THEME } from '@/lib/theme';
 
 export const unstable_settings = { anchor: 'index' };
@@ -34,6 +35,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <PushNotifications />
         <KeyboardProvider>
           <ThemeProvider value={NAV_THEME[scheme]}>
             <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
