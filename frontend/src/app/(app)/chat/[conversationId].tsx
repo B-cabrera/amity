@@ -19,7 +19,9 @@ import { Composer } from '@/features/chat/Composer';
 import { groupMessages, type ChatRow } from '@/features/chat/grouping';
 import { IntroGate } from '@/features/chat/IntroGate';
 import { flattenMessages, messageKey } from '@/features/chat/messageCache';
+import { PicksSheet } from '@/features/chat/PicksSheet';
 import { chatAccess, isIntroRequired, isPodEnded } from '@/features/chat/pod';
+import { PodMenu } from '@/features/chat/PodMenu';
 import { useLiveMessages } from '@/features/chat/useLiveMessages';
 import { useNow } from '@/features/chat/useNow';
 
@@ -30,6 +32,7 @@ export default function Chat() {
   const { data: profile } = useProfileQuery();
   const now = useNow();
   const [endedLocally, setEndedLocally] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   // the messages query only starts once the home query says the chat is unlocked (or over)
   const accessInput = { home: home.data, conversationId, endedLocally, now };
@@ -94,7 +97,19 @@ export default function Chat() {
   );
 
   const ended = access.state === 'ended';
-  const header = <ChatHeader pod={pod} />;
+  const header = (
+    <ChatHeader
+      pod={pod}
+      actions={
+        pod ? (
+          <PodMenu
+            pod={pod}
+            onPick={access.state === 'chat' ? () => setPicking(true) : undefined}
+          />
+        ) : null
+      }
+    />
+  );
 
   if (access.state === 'loading') {
     return (
@@ -194,6 +209,14 @@ export default function Chat() {
           disabled={ended}
         />
       </KeyboardAvoidingView>
+      {access.state === 'chat' ? (
+        <PicksSheet
+          pod={access.pod}
+          myId={profile?.id}
+          visible={picking}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

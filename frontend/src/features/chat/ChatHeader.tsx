@@ -1,11 +1,18 @@
 import type { Pod } from '@amity/validation';
 import { router } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/ui/text';
 import { MemberPhoto } from './MemberPhoto';
 
-export function ChatHeader({ pod }: { pod: Pod | undefined }) {
+type ChatHeaderProps = {
+  pod: Pod | undefined;
+  /** Shown at the right, e.g. the pod menu. */
+  actions?: ReactNode;
+};
+
+export function ChatHeader({ pod, actions }: ChatHeaderProps) {
   return (
     <View className="flex-row items-center gap-3 border-b border-border px-3 pb-3 pt-1">
       <Pressable
@@ -37,6 +44,7 @@ export function ChatHeader({ pod }: { pod: Pod | undefined }) {
           {pod?.headline ?? 'Your pod'}
         </Text>
       </View>
+      {actions}
     </View>
   );
 }
