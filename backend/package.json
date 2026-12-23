@@ -10,6 +10,7 @@
     "simulate": "tsx scripts/simulate.ts",
     "smoke": "tsx scripts/smoke.ts",
     "drop": "tsx scripts/drop.ts",
+    "lifecycle": "tsx scripts/lifecycle.ts",
     "test": "vitest run",
     "typecheck": "tsc",
     "test:watch": "vitest"
