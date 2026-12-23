@@ -20,6 +20,8 @@ export const ErrorCode = {
   AvatarRequired: 'avatar_required',
   /** An earlier onboarding step is missing; refetch the profile and go to its onboardingStep. */
   OnboardingIncomplete: 'onboarding_incomplete',
+  /** The pod chat is locked until the caller posts their intro (POST /pods/:podId/intro). */
+  IntroRequired: 'intro_required',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

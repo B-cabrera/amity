@@ -12,6 +12,13 @@ import { getCatalog, saveMyInterests, saveMyTraits } from '../controllers/intere
 import { saveMyLocation } from '../controllers/location.controller.ts';
 import { getMyHome } from '../controllers/home.controller.ts';
 import { listMessages, sendMessage } from '../controllers/conversations.controller.ts';
+import {
+  getReveal,
+  leavePod,
+  postIntro,
+  saveCheckin,
+  savePicks,
+} from '../controllers/pods.controller.ts';
 import { mount } from './endpoint.ts';
 
 export function createApiRouter() {
@@ -33,6 +40,12 @@ export function createApiRouter() {
   mount(router, api.me.getHome, getMyHome);
 
   mount(router, api.catalog.get, getCatalog);
+
+  mount(router, api.pods.postIntro, postIntro);
+  mount(router, api.pods.leave, leavePod);
+  mount(router, api.pods.savePicks, savePicks);
+  mount(router, api.pods.getReveal, getReveal);
+  mount(router, api.pods.saveCheckin, saveCheckin);
 
   mount(router, api.conversations.listMessages, listMessages);
   mount(router, api.conversations.sendMessage, sendMessage);

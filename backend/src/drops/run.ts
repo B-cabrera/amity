@@ -25,6 +25,7 @@ import type { MatchConfig } from '../matching/types.ts';
 import { buildEntrants, type DropInput } from './entrants.ts';
 import { planDrop, type Catalog, type DropPlan } from './plan.ts';
 import { nextDropAt, podsCloseAt } from './schedule.ts';
+import { introDeadlineFor } from '../pods/rules.ts';
 
 export const DROP_CONFIG: MatchConfig = configs.original;
 
@@ -142,6 +143,8 @@ export async function saveDrop(
         city: p.city,
         pass: p.pass,
         headline: p.headline,
+        introPrompt: p.introPrompt,
+        introDeadline: introDeadlineFor(completedAt),
         closesAt: drop.podsCloseAt,
       })),
     );

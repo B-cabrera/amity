@@ -13,6 +13,7 @@ const home: HomeResponse = {
   pod: null,
   nextDropAt: '2026-12-25T03:00:00.000Z',
   unmatchedLastDrop: true,
+  lastPod: null,
 };
 
 describe('GET /api/me/home', () => {

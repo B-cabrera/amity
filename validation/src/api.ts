@@ -10,8 +10,20 @@ import {
   saveTraitsSchema,
 } from './onboarding.schema.ts';
 import type { CatalogResponse } from './onboarding.schema.ts';
-import { sendMessageSchema } from './pods.schema.ts';
-import type { HomeResponse, Message, MessagesPage } from './pods.schema.ts';
+import {
+  postIntroSchema,
+  saveCheckinSchema,
+  savePicksSchema,
+  sendMessageSchema,
+} from './pods.schema.ts';
+import type {
+  CheckinResponse,
+  HomeResponse,
+  Message,
+  MessagesPage,
+  PicksResponse,
+  Reveal,
+} from './pods.schema.ts';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -154,14 +166,55 @@ export const api = {
       protected: true,
     }),
   },
+  pods: {
+    /**
+     * Posts the caller's intro to the pod chat and unlocks it for them. Idempotent per clientId.
+     * 201 when saved, 200 for a retry; 409 if the caller already posted a different intro.
+     */
+    postIntro: endpoint<Message>()({
+      method: 'POST',
+      path: '/pods/:podId/intro',
+      body: postIntroSchema,
+      protected: true,
+    }),
+    /** Leaves an active pod quietly. The caller's picks are discarded and nobody can pick them. */
+    leave: endpoint()({
+      method: 'POST',
+      path: '/pods/:podId/leave',
+      protected: true,
+    }),
+    /** Replaces the caller's picks. Intro posters only, picking other intro posters still in the pod. */
+    savePicks: endpoint<PicksResponse>()({
+      method: 'PUT',
+      path: '/pods/:podId/picks',
+      body: savePicksSchema,
+      protected: true,
+    }),
+    /** The caller's reveal for an ended pod; 404 until it's revealed or if they left. */
+    getReveal: endpoint<Reveal>()({
+      method: 'GET',
+      path: '/pods/:podId/reveal',
+      protected: true,
+    }),
+    /** "Did any of you link up?" for an ended pod. Can be changed. */
+    saveCheckin: endpoint<CheckinResponse>()({
+      method: 'PUT',
+      path: '/pods/:podId/checkin',
+      body: saveCheckinSchema,
+      protected: true,
+    }),
+  },
   conversations: {
-    /** Query: `before` (a message id) for older pages. Members only; others get 404. */
+    /**
+     * Query: `before` (a message id) for older pages. Members only; others get 404. A pod member
+     * who hasn't posted their intro gets 403 with code `intro_required`.
+     */
     listMessages: endpoint<MessagesPage>()({
       method: 'GET',
       path: '/conversations/:conversationId/messages',
       protected: true,
     }),
-    /** Idempotent per clientId: a retry returns the message already saved. */
+    /** Idempotent per clientId: a retry returns the message already saved. 403 `intro_required` as above. */
     sendMessage: endpoint<Message>()({
       method: 'POST',
       path: '/conversations/:conversationId/messages',

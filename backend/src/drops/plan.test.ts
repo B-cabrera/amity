@@ -120,6 +120,7 @@ describe('planDrop', () => {
         city: 'Seattle area',
         pass: 3,
         headline: 'You all like Hiking, Coffee and retired-interest!',
+        introPrompt: "What's something you're excited about lately?",
         memberIds: ['a', 'b', 'c'],
         // a slug missing from the catalog has no row to point at
         interestIds: [1, 2],
@@ -130,6 +131,7 @@ describe('planDrop', () => {
         city: 'Seattle',
         pass: 5,
         headline: "You're all night owls and funny.",
+        introPrompt: "What's something you're excited about lately?",
         memberIds: ['d', 'e', 'f'],
         interestIds: [],
       },

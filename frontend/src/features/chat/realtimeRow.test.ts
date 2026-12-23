@@ -37,7 +37,7 @@ describe('rowToMessage', () => {
 
   it('rejects rows it cannot show', () => {
     expect(rowToMessage(null)).toBeNull();
-    expect(rowToMessage({ ...row, kind: 'intro' })).toBeNull();
+    expect(rowToMessage({ ...row, kind: 'linkup_prompt' })).toBeNull();
     expect(rowToMessage({ ...row, id: 'x' })).toBeNull();
     expect(rowToMessage({ ...row, created_at: 'nope' })).toBeNull();
     expect(rowToMessage({ ...row, body: undefined })).toBeNull();
