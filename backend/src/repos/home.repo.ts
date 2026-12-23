@@ -44,7 +44,10 @@ export async function getHome(auth: AuthLocals): Promise<HomeResponse> {
       })
       .from(podMembers)
       .innerJoin(pods, eq(pods.id, podMembers.podId))
-      .where(and(eq(podMembers.userId, auth.user.id), eq(pods.status, 'active')))
+      // a pod past its close time is over for the caller, even before the next drop marks it closed
+      .where(
+        and(eq(podMembers.userId, auth.user.id), eq(pods.status, 'active'), gt(pods.closesAt, now)),
+      )
       .orderBy(desc(pods.createdAt))
       .limit(1);
 
