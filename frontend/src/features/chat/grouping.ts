@@ -18,6 +18,11 @@ export type ChatRow = {
 
 const time = (message: ChatMessage) => new Date(message.createdAt).getTime();
 
+/** Messages a member wrote: their own bubbles. `system` and `prompt` messages have no sender. */
+export const isMemberMessage = (message: ChatMessage) =>
+  message.kind === 'user' || message.kind === 'intro';
+
+/** Only plain messages merge; an intro always stands alone, with its sender's name and photo. */
 function sameGroup(older: ChatMessage | undefined, newer: ChatMessage | undefined) {
   if (!older || !newer) return false;
   if (older.kind !== 'user' || newer.kind !== 'user') return false;
@@ -32,7 +37,7 @@ export function groupMessages(messages: ChatMessage[], myId: string | undefined)
     const showTime = !older || time(message) - time(older) > TIMESTAMP_GAP_MS;
     return {
       message,
-      mine: message.kind === 'user' && myId !== undefined && message.senderId === myId,
+      mine: isMemberMessage(message) && myId !== undefined && message.senderId === myId,
       startsGroup: !sameGroup(older, message),
       endsGroup: !sameGroup(message, newer),
       showTime,

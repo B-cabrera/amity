@@ -46,6 +46,20 @@ describe('groupMessages', () => {
     expect(flags(rows)).toEqual(['3MSE', '2SE', '1MSET']);
   });
 
+  it('keeps an intro in its own group and marks my intro mine', () => {
+    // chronological: 1 my intro, 2 me, 3 a's intro, 4 a
+    const rows = groupMessages(
+      [msg(4, 'a', 3), msg(3, 'a', 2, 'intro'), msg(2, 'me', 1), msg(1, 'me', 0, 'intro')],
+      'me',
+    );
+    expect(flags(rows)).toEqual(['4SE', '3SE', '2MSE', '1MSET']);
+  });
+
+  it('never groups prompt messages or marks them mine', () => {
+    const rows = groupMessages([msg(3, 'a', 2), msg(2, null, 1, 'prompt'), msg(1, 'a', 0)], 'me');
+    expect(flags(rows)).toEqual(['3SE', '2SE', '1SET']);
+  });
+
   it('marks nothing mine before the profile loads', () => {
     expect(groupMessages([msg(1, 'me', 0)], undefined)[0].mine).toBe(false);
   });

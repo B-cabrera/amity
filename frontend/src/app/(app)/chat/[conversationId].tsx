@@ -89,7 +89,11 @@ export default function Chat() {
               maintainVisibleContentPosition={{ disabled: true }}
               keyExtractor={(row) => messageKey(row.message)}
               getItemType={(row) =>
-                row.message.kind === 'system' ? 'system' : row.mine ? 'mine' : 'theirs'
+                row.message.kind === 'system' || row.message.kind === 'prompt'
+                  ? row.message.kind
+                  : row.mine
+                    ? 'mine'
+                    : 'theirs'
               }
               renderItem={renderItem}
               onEndReached={loadOlder}
