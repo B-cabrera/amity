@@ -5,6 +5,7 @@ import { listMessages, sendMessage } from './messages.repo.ts';
 import { messages } from '../db/schema.ts';
 import { AmityError } from '../util/AmityError.ts';
 import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
+import { startChatPush } from '../push/chat.ts';
 
 const state = vi.hoisted(() => ({ rls: {} as object, admin: {} as object }));
 
@@ -14,6 +15,7 @@ vi.mock('../db/index.ts', () => ({
   },
   dbAs: () => ({ rls: (work: (tx: object) => unknown) => work(state.rls) }),
 }));
+vi.mock('../push/chat.ts');
 
 const auth = { user: { id: 'user-123' } as User, accessToken: 'token' };
 const conversationId = '6f1c2d3e-0000-4000-8000-000000000001';
@@ -169,6 +171,19 @@ describe('sendMessage', () => {
     });
   });
 
+  it('starts a chat push for the saved message, without waiting on it', async () => {
+    useRls([{ conversationId }], []);
+    useAdmin([row(8, { body: 'hi', clientId })]);
+
+    await sendMessage(auth, conversationId, { body: 'hi', clientId });
+
+    expect(startChatPush).toHaveBeenCalledExactlyOnceWith({
+      conversationId,
+      senderId: 'user-123',
+      body: 'hi',
+    });
+  });
+
   it('saves on conflict (user, clientId) do nothing, so a retry cannot duplicate', async () => {
     useRls([{ conversationId }], []);
     useAdmin([row(8, { clientId })]);
@@ -188,6 +203,8 @@ describe('sendMessage', () => {
 
     expect(result.created).toBe(false);
     expect(result.message).toMatchObject({ id: 8, body: 'first try', clientId });
+    // a retry pushes nothing new
+    expect(startChatPush).not.toHaveBeenCalled();
     expect(toSqlText(admin.argsOf(1, 'where')?.[0])).toBe(
       '("messages"."user_id" = $1 and "messages"."client_id" = $2)',
     );

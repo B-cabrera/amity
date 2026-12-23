@@ -11,6 +11,7 @@ import { admin, dbAs } from '../db/index.ts';
 import type { Transaction } from '../db/index.ts';
 import { conversationMembers, conversations, messages, podMembers, pods } from '../db/schema.ts';
 import type { AuthLocals } from '../middlewares/auth.guard.ts';
+import { startChatPush } from '../push/chat.ts';
 import { AmityError } from '../util/AmityError.ts';
 
 /** Same answer for a conversation that doesn't exist and one the caller isn't in. */
@@ -147,7 +148,10 @@ export async function sendMessage(
     .values({ conversationId, userId: auth.user.id, kind: 'user', body, clientId })
     .onConflictDoNothing({ target: [messages.userId, messages.clientId] })
     .returning(messageColumns);
-  if (inserted) return { message: toMessage(inserted), created: true };
+  if (inserted) {
+    startChatPush({ conversationId, senderId: auth.user.id, body });
+    return { message: toMessage(inserted), created: true };
+  }
 
   const [existing] = await admin
     .select(messageColumns)
