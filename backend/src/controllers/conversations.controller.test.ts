@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import type { Message, MessagesPage } from '@amity/validation';
+import { ErrorCode, type Message, type MessagesPage } from '@amity/validation';
 import { createApp } from '../app.ts';
 import * as messagesRepo from '../repos/messages.repo.ts';
 import { AmityError } from '../util/AmityError.ts';
@@ -20,6 +20,8 @@ const post = (path: string, body: object) =>
 
 const messagesPath = (id = conversationId) => `/api/conversations/${id}/messages`;
 const notAMember = () => new AmityError(404, 'Conversation not found.');
+const introRequired = () =>
+  new AmityError(403, 'Post your intro to join the chat.', ErrorCode.IntroRequired);
 const saved: Message = {
   id: 8,
   conversationId,
@@ -92,6 +94,19 @@ describe('GET /api/conversations/:conversationId/messages', () => {
     expect(res.body).toEqual({ message: 'Conversation not found.' });
   });
 
+  it('answers 403 with the intro_required code while the caller has not posted their intro', async () => {
+    signedInAs('caller');
+    vi.mocked(messagesRepo.listMessages).mockRejectedValue(introRequired());
+
+    const res = await get(messagesPath());
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({
+      message: 'Post your intro to join the chat.',
+      code: 'intro_required',
+    });
+  });
+
   it('needs a signed-in caller', async () => {
     const res = await request(app).get(messagesPath());
 
@@ -123,6 +138,28 @@ describe('POST /api/conversations/:conversationId/messages', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(saved);
+  });
+
+  it('answers 403 with the intro_required code while the caller has not posted their intro', async () => {
+    signedInAs('caller');
+    vi.mocked(messagesRepo.sendMessage).mockRejectedValue(introRequired());
+
+    const res = await post(messagesPath(), { body: 'hi', clientId });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('intro_required');
+  });
+
+  it('answers 409 once the pod has ended', async () => {
+    signedInAs('caller');
+    vi.mocked(messagesRepo.sendMessage).mockRejectedValue(
+      new AmityError(409, 'This pod has ended.'),
+    );
+
+    const res = await post(messagesPath(), { body: 'hi', clientId });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ message: 'This pod has ended.' });
   });
 
   it('ignores a sender or kind in the body', async () => {
