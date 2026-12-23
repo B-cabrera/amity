@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { configs } from '../matching/config.ts';
 import type { Entrant, MatchResult, Pod } from '../matching/types.ts';
+import { GENERIC_INTROS, introPromptFor } from '../pods/introPrompt.ts';
 import { headlineNames, passIndex, planDrop, podCity, type Catalog } from './plan.ts';
 
 const config = configs.original;
@@ -120,7 +121,12 @@ describe('planDrop', () => {
         city: 'Seattle area',
         pass: 3,
         headline: 'You all like Hiking, Coffee and retired-interest!',
-        introPrompt: "What's something you're excited about lately?",
+        introPrompt: introPromptFor({
+          seed: 'id-1',
+          overlap: 'interests',
+          interests: ['Hiking', 'Coffee'],
+          categories: [],
+        }),
         memberIds: ['a', 'b', 'c'],
         // a slug missing from the catalog has no row to point at
         interestIds: [1, 2],
@@ -131,11 +137,28 @@ describe('planDrop', () => {
         city: 'Seattle',
         pass: 5,
         headline: "You're all night owls and funny.",
-        introPrompt: "What's something you're excited about lately?",
+        introPrompt: expect.toBeOneOf([...GENERIC_INTROS]),
         memberIds: ['d', 'e', 'f'],
         interestIds: [],
       },
     ]);
+  });
+
+  it('asks interest pods about a shared interest by its display name', () => {
+    expect(plan.pods[0].introPrompt).toMatch(/hiking|coffee/);
+  });
+
+  it('asks category-only pods about the shared category', () => {
+    const planned = planDrop(
+      {
+        pods: [pod([a, b, c], { pass: 'P4 (category)', commonCategories: ['outdoors'] })],
+        unmatched: [],
+      },
+      config,
+      catalog,
+      counter(),
+    );
+    expect(planned.pods[0].introPrompt).toMatch(/outdoors/);
   });
 
   it('reports counts and pods per pass', () => {
