@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
 import type { Database } from '../db/index.ts';
 import { nextDropRow, runDueDrops } from './run.ts';
 import { podsCloseAt } from './schedule.ts';
+import type { SendPushes } from '../push/send.ts';
+
+const fakeSend = () => vi.fn<SendPushes>(async () => {});
 
 // Thu Dec 24 2026, 7pm PST
 const DROP_AT = new Date('2026-12-25T03:00:00Z');
@@ -76,7 +79,8 @@ describe('runDueDrops', () => {
       [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }], // pending drop
     ]);
 
-    const summary = await runDueDrops(NOW, db);
+    const send = fakeSend();
+    const summary = await runDueDrops(NOW, db, { send });
 
     expect(summary).toEqual({
       drops: [
@@ -144,6 +148,16 @@ describe('runDueDrops', () => {
     });
     expect(argsOf(19, 'values')![0]).toEqual(nextDropRow(DROP_AT));
     expect(argsOf(19, 'onConflictDoNothing')).toBeDefined();
+
+    // every member hears about the new pod, once the drop is saved
+    expect(send).toHaveBeenCalledOnce();
+    const [push] = send.mock.calls[0][0];
+    expect({ ...push, userIds: [...push.userIds].sort() }).toEqual({
+      userIds: ['u1', 'u2', 'u3'],
+      title: 'Your pod is here',
+      body: 'You all like Hiking!',
+      data: { kind: 'pod_dropped', podId: values(2)[0].id, conversationId: conversation.id },
+    });
   });
 
   it('ends expired pods w/ their reveal before loading who is free', async () => {
@@ -184,7 +198,8 @@ describe('runDueDrops', () => {
       [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
     ]);
 
-    await runDueDrops(NOW, db);
+    const send = fakeSend();
+    await runDueDrops(NOW, db, { send });
 
     expect(argsOf(5, 'for')).toEqual(['update']);
     expect(argsOf(8, 'set')![0]).toEqual({
@@ -197,6 +212,28 @@ describe('runDueDrops', () => {
     expect(argsOf(10, 'values')![0]).toMatchObject({ conversationId: 'c-old', kind: 'system' });
     // then the drop loads users
     expect(queries[11][0].method).toBe('select');
+    // the pod it ended gets its reveal push with the drop's
+    expect(send).toHaveBeenCalledWith([
+      expect.objectContaining({
+        userIds: ['u1', 'u2', 'u3'],
+        data: { kind: 'reveal_ready', podId: 'old' },
+      }),
+    ]);
+  });
+
+  it('sends nothing when the drop’s transaction fails', async () => {
+    const fake = fakeDb([[{ id: 'drop-1' }]]);
+    const db = new Proxy(fake.db as Record<string, unknown>, {
+      get: (target, prop) =>
+        prop === 'transaction'
+          ? async () => {
+              throw new Error('commit failed');
+            }
+          : target[prop as string],
+    }) as unknown as Database;
+    const send = fakeSend();
+    await expect(runDueDrops(NOW, db, { send })).rejects.toThrow('commit failed');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('records an unmatched entrant without creating pods', async () => {
@@ -212,9 +249,11 @@ describe('runDueDrops', () => {
       [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
     ]);
 
-    const summary = await runDueDrops(NOW, db);
+    const send = fakeSend();
+    const summary = await runDueDrops(NOW, db, { send });
 
     expect(summary.drops[0]).toMatchObject({ stats: { entrants: 1, matched: 0, unmatched: 1 } });
+    expect(send).not.toHaveBeenCalled();
     expect(methodsOf(queries.slice(12))).toEqual(['insert', 'update', 'insert', 'select']);
     expect(argsOf(12, 'values')![0]).toEqual([
       expect.objectContaining({ userId: 'u1', status: 'unmatched' }),

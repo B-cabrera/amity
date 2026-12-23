@@ -3,9 +3,12 @@
  * daily prompts. Isolated from Express like the drop job, so a cron runner can call runLifecycle
  * every few minutes; every step is idempotent. Writes use the admin connection (no RLS).
  */
-import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { INTRO_REMINDER_BEFORE_MS } from '@amity/validation';
 import { admin, type Database, type Transaction } from '../db/index.ts';
 import { messages, podMembers, pods, users } from '../db/schema.ts';
+import { dailyPromptPush, introReminderPush } from '../push/events.ts';
+import { sendPushes, type Push, type SendPushes } from '../push/send.ts';
 import { dailyPromptFor } from './dailyPrompts.ts';
 import { endDuePods, type Db, type EndedPod } from './end.ts';
 
@@ -16,6 +19,8 @@ export interface PlannedPrompt {
   podId: string;
   conversationId: string;
   body: string;
+  /** Who hears about it: members who posted an intro and haven't left. */
+  recipientIds: string[];
 }
 
 export type LifecycleOutcome =
@@ -42,7 +47,12 @@ export async function planDailyPrompts(
 
   const [members, posted] = await Promise.all([
     db
-      .select({ podId: podMembers.podId, energy: users.energy })
+      .select({
+        podId: podMembers.podId,
+        userId: podMembers.userId,
+        introPostedAt: podMembers.introPostedAt,
+        energy: users.energy,
+      })
       .from(podMembers)
       .innerJoin(users, eq(users.id, podMembers.userId))
       .where(
@@ -75,28 +85,77 @@ export async function planDailyPrompts(
   const postedIn = Map.groupBy(posted, (m) => m.conversationId);
 
   return open.flatMap((pod) => {
+    const podRows = energies.get(pod.id) ?? [];
     const body = dailyPromptFor(
       {
         ...pod,
-        energies: (energies.get(pod.id) ?? []).map((m) => m.energy),
+        energies: podRows.map((m) => m.energy),
         posted: postedIn.get(pod.conversationId) ?? [],
       },
       now,
     );
-    return body ? [{ podId: pod.id, conversationId: pod.conversationId, body }] : [];
+    const recipientIds = podRows.filter((m) => m.introPostedAt !== null).map((m) => m.userId);
+    return body ? [{ podId: pod.id, conversationId: pod.conversationId, body, recipientIds }] : [];
   });
 }
 
 /**
- * Job entry: one transaction under the lifecycle lock. A dry run uses a read-only transaction and
- * reports what it would do without locking or writing.
+ * Claims the intro reminder of every active pod whose intro deadline is under
+ * INTRO_REMINDER_BEFORE_MS away, and returns the reminders for members who haven't posted. The
+ * claim is one conditional update, so each pod is reminded once however many runs overlap.
+ */
+export async function claimIntroReminders(db: Db, now: Date): Promise<Push[]> {
+  const claimed = await db
+    .update(pods)
+    .set({ introRemindedAt: now })
+    .where(
+      and(
+        eq(pods.status, 'active'),
+        isNull(pods.introRemindedAt),
+        gt(pods.introDeadline, now),
+        lte(pods.introDeadline, new Date(now.getTime() + INTRO_REMINDER_BEFORE_MS)),
+      ),
+    )
+    .returning({ podId: pods.id, conversationId: pods.conversationId });
+  if (claimed.length === 0) return [];
+
+  const due = await db
+    .select({ podId: podMembers.podId, userId: podMembers.userId })
+    .from(podMembers)
+    .where(
+      and(
+        inArray(
+          podMembers.podId,
+          claimed.map((p) => p.podId),
+        ),
+        isNull(podMembers.introPostedAt),
+        isNull(podMembers.leftAt),
+      ),
+    );
+  const byPod = Map.groupBy(due, (m) => m.podId);
+  return claimed.flatMap((pod) => {
+    const userIds = (byPod.get(pod.podId) ?? []).map((m) => m.userId);
+    return userIds.length > 0 ? [introReminderPush(pod, userIds)] : [];
+  });
+}
+
+export interface LifecycleOptions {
+  dryRun?: boolean;
+  /** Sends the run's pushes once its transaction commits. A dry run sends none. */
+  send?: SendPushes;
+}
+
+/**
+ * Job entry: one transaction under the lifecycle lock, then the pushes for what it did. A dry run
+ * uses a read-only transaction and reports what it would do without locking, writing or pushing.
  */
 export async function runLifecycle(
   now: Date,
   db: Pick<Database, 'transaction'> = admin,
-  { dryRun = false }: { dryRun?: boolean } = {},
+  { dryRun = false, send = sendPushes }: LifecycleOptions = {},
 ): Promise<LifecycleOutcome> {
-  return db.transaction(async (tx: Transaction): Promise<LifecycleOutcome> => {
+  const pushes: Push[] = [];
+  const outcome = await db.transaction(async (tx: Transaction): Promise<LifecycleOutcome> => {
     if (dryRun) {
       await tx.execute(sql`set transaction read only`);
     } else {
@@ -106,7 +165,7 @@ export async function runLifecycle(
       if (!lock?.locked) return { status: 'skipped' };
     }
 
-    const ended = await endDuePods(tx, now, now, { dryRun });
+    const ended = await endDuePods(tx, now, now, { dryRun, pushes });
     // a dry run doesn't write, so pods it would end still read as active
     const prompts = await planDailyPrompts(tx, now, new Set(ended.map((e) => e.podId)));
     if (!dryRun && prompts.length > 0) {
@@ -119,7 +178,12 @@ export async function runLifecycle(
           createdAt: now,
         })),
       );
+      pushes.push(...prompts.map((p) => dailyPromptPush({ ...p, prompt: p.body }, p.recipientIds)));
     }
+    if (!dryRun) pushes.push(...(await claimIntroReminders(tx, now)));
     return { status: 'completed', ended, prompts };
   });
+  // after the commit: a rolled-back run pushes nothing
+  if (!dryRun && pushes.length > 0) await send(pushes);
+  return outcome;
 }
