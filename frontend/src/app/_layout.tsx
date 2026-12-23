@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'nativewind';
 import { useEffect, useState } from 'react';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { queryClient } from '@/api/queryClient';
 import { AuthProvider } from '@/auth/AuthProvider';
@@ -33,11 +34,13 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ThemeProvider value={NAV_THEME[scheme]}>
-          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-          <RootNavigator />
-          <PortalHost />
-        </ThemeProvider>
+        <KeyboardProvider>
+          <ThemeProvider value={NAV_THEME[scheme]}>
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+            <RootNavigator />
+            <PortalHost />
+          </ThemeProvider>
+        </KeyboardProvider>
       </AuthProvider>
     </QueryClientProvider>
   );
