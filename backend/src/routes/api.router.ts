@@ -11,6 +11,7 @@ import {
 import { getCatalog, saveMyInterests, saveMyTraits } from '../controllers/interests.controller.ts';
 import { saveMyLocation } from '../controllers/location.controller.ts';
 import { getMyHome } from '../controllers/home.controller.ts';
+import { registerMyPushToken, removeMyPushToken } from '../controllers/push.controller.ts';
 import { listMessages, sendMessage } from '../controllers/conversations.controller.ts';
 import {
   getReveal,
@@ -38,6 +39,8 @@ export function createApiRouter() {
   mount(router, api.me.saveTraits, saveMyTraits);
   mount(router, api.me.saveLocation, saveMyLocation);
   mount(router, api.me.getHome, getMyHome);
+  mount(router, api.me.registerPushToken, registerMyPushToken);
+  mount(router, api.me.removePushToken, removeMyPushToken);
 
   mount(router, api.catalog.get, getCatalog);
 
