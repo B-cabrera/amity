@@ -29,7 +29,12 @@ export function useLiveMessages(conversationId: string, enabled: boolean) {
     });
 
     const client = supabase;
-    if (!client) return () => appState.remove();
+    if (!client) {
+      // no live feed to catch up on subscribe, so catch up whenever the screen opens; the cached
+      // messages may be from an earlier visit
+      catchUp();
+      return () => appState.remove();
+    }
 
     let disposed = false;
     let channel: RealtimeChannel | null = null;
