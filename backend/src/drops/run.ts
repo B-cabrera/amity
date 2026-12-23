@@ -25,6 +25,7 @@ import type { MatchConfig } from '../matching/types.ts';
 import { buildEntrants, type DropInput } from './entrants.ts';
 import { planDrop, type Catalog, type DropPlan } from './plan.ts';
 import { nextDropAt, podsCloseAt } from './schedule.ts';
+import { endDuePods } from '../pods/end.ts';
 import { introDeadlineFor } from '../pods/rules.ts';
 
 export const DROP_CONFIG: MatchConfig = configs.original;
@@ -198,11 +199,9 @@ export async function runDrop(db: Pick<Database, 'transaction'>, dropId: string,
       .for('update', { skipLocked: true });
     if (!drop) return { dropId, status: 'skipped' };
 
-    // Pods close before the next drop. M3 adds the reveal; until then this frees their members.
-    await tx
-      .update(pods)
-      .set({ status: 'closed' })
-      .where(and(eq(pods.status, 'active'), lte(pods.closesAt, drop.scheduledAt)));
+    // Pods close before the next drop; the lifecycle job usually got there first. Ending them here
+    // (with their reveal) frees their members for this drop either way.
+    await endDuePods(tx, drop.scheduledAt, now);
 
     const plan = await planDropAt(tx, drop.scheduledAt);
     await saveDrop(tx, drop, plan, now);
