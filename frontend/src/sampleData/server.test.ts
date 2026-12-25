@@ -12,7 +12,7 @@ function setup(scenario?: Scenario) {
   const call = (endpoint: Endpoint, body?: unknown) =>
     server.handle(
       endpoint.method,
-      `https://sample.test/api${endpoint.path}`,
+      endpoint.path,
       body === undefined ? undefined : JSON.stringify(body),
     ) as { status: number; body: any };
   return { call, home: () => call(api.me.getHome).body, wait: (ms: number) => (now += ms) };
@@ -98,7 +98,7 @@ describe('sample server', () => {
         const server = createSampleServer();
         server.setScenario(from);
         server.setScenario(to);
-        const { profileComplete, location } = server.handle('GET', '/api/me/profile').body as any;
+        const { profileComplete, location } = server.handle('GET', '/me/profile').body as any;
         expect(profileComplete).toBe(to !== 'onboarding');
         expect(location?.kind === 'waitlist').toBe(to === 'waitlist');
       }

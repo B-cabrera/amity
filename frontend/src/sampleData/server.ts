@@ -1,5 +1,4 @@
 import {
-  API_PREFIX,
   api,
   ErrorCode,
   MESSAGES_PAGE_SIZE,
@@ -417,8 +416,9 @@ export function createSampleServer(clock: () => number = Date.now) {
     on(api.catalog.get, () => CATALOG),
   ];
 
-  function handle(method: string, url: string, rawBody?: string): SampleResponse {
-    const [path, query = ''] = url.slice(url.indexOf(API_PREFIX) + API_PREFIX.length).split('?');
+  /** `target` is an endpoint's path and query, without the API's base URL. */
+  function handle(method: string, target: string, rawBody?: string): SampleResponse {
+    const [path, query = ''] = target.split('?');
     const before = /(?:^|&)before=(\d+)/.exec(query);
 
     for (const { endpoint, handle: respond } of routes) {
