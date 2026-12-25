@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { ApiError } from '@/api/ApiError';
 import { call } from '@/api/client';
 import { queryKeys } from '@/api/queryKeys';
+import { markJustOnboarded } from '@/features/push/postOnboarding';
 import { resumeRoute } from './steps';
 
 /**
@@ -18,6 +19,9 @@ export function useSaveStepMutation<E extends Endpoint<ProfileResponse>>(endpoin
   return useMutation({
     mutationFn: (body: BodyOf<E>) => save(endpoint, body),
     onSuccess: (profile) => {
+      const before = queryClient.getQueryData<ProfileResponse>(queryKeys.me.profile);
+      // Home asks about notifications first; set before the root layout leaves onboarding
+      if (profile.profileComplete && !before?.profileComplete) markJustOnboarded();
       queryClient.setQueryData(queryKeys.me.profile, profile);
       if (profile.onboardingStep) router.push(resumeRoute(profile.onboardingStep));
     },

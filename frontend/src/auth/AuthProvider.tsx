@@ -11,13 +11,17 @@ import {
 } from 'react';
 import { call, setSessionExpiredHandler } from '@/api/client';
 import { clearTokens, getRefreshToken, saveTokens } from '@/api/tokens';
+import { forgetPushToken, unregisterPushToken } from '@/features/push/registration';
 
 export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
 
 type AuthContextValue = {
   status: AuthStatus;
   signIn: (session: SessionResponse) => Promise<void>;
-  /** Revokes the session on the server when it can, then always signs out on this device. */
+  /**
+   * Stops pushes to this device and revokes the session on the server when it can, then always
+   * signs out on this device.
+   */
   signOut: () => Promise<void>;
 };
 
@@ -29,6 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const endSession = useCallback(async () => {
     await clearTokens();
+    forgetPushToken();
     queryClient.clear();
     setStatus('signedOut');
   }, [queryClient]);
@@ -50,6 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus('signedIn');
       },
       signOut: async () => {
+        // while the session still works; a failure never blocks logging out
+        await unregisterPushToken();
         await call(api.auth.logOut).catch(() => undefined);
         await endSession();
       },

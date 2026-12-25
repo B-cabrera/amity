@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { FormMessage } from '@/components/FormMessage';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
+import { NotificationsReminder } from '@/features/push/NotificationsReminder';
 
 import { DropCountdown } from './DropCountdown';
 import { EndedPodCard } from './EndedPodCard';
@@ -53,6 +54,8 @@ export function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {profile.data?.firstName ? <Text variant="h3">Hi {profile.data.firstName}</Text> : null}
+
+        <NotificationsReminder />
 
         {view.kind === 'loading' ? (
           <View className="items-center py-10" accessibilityLabel="Loading your home">
