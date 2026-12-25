@@ -1,0 +1,30 @@
+# Render Blueprint for the API. Render asks for the `sync: false` values when the Blueprint is
+# created; they are never stored here. See backend/.env.example for where each one comes from.
+services:
+  - type: web
+    name: amity-api
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: pnpm install --frozen-lockfile --prod --filter "@amity/backend..."
+    startCommand: pnpm --filter @amity/backend start
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - validation/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .nvmrc
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
