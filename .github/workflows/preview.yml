@@ -57,21 +57,29 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         if: steps.setup.outputs.ready
+      # Bundled here, not by EAS CLI: it runs Expo without the pnpm shim that finds babel-preset-expo
+      - name: Bundle the app
+        if: steps.setup.outputs.ready
+        working-directory: frontend
+        env:
+          # Without an API the app opens, but signing in fails
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://api-not-set.invalid' }}
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: pnpm exec expo export --platform ios --output-dir dist --source-maps --dump-assetmap
       # EAS CLI adds expo-updates and the update URL to this checkout only; nothing is committed
       - name: Publish to Expo
         if: steps.setup.outputs.ready
         working-directory: frontend
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          # Without an API the app opens, but signing in fails
-          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://api-not-set.invalid' }}
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           npx --yes eas-cli@28.5.0 update \
             --branch "$PREVIEW_BRANCH" \
             --message "${PREVIEW_MESSAGE%%$'\n'*}" \
             --environment preview \
             --platform ios \
+            --skip-bundler \
+            --input-dir dist \
             --non-interactive
           echo "Published. In Expo Go: Projects > Amity > branch \`$PREVIEW_BRANCH\`." >> "$GITHUB_STEP_SUMMARY"
