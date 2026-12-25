@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { ErrorCode, type Message, type MessagesPage } from '@amity/validation';
+import {
+  ErrorCode,
+  type ConversationsResponse,
+  type Message,
+  type MessagesPage,
+} from '@amity/validation';
 import { createApp } from '../app.ts';
+import * as conversationsRepo from '../repos/conversations.repo.ts';
 import * as messagesRepo from '../repos/messages.repo.ts';
 import { AmityError } from '../util/AmityError.ts';
 import { signedInAs } from '../../test/fakes.ts';
 
 vi.mock('../db/supabase.ts');
+vi.mock('../repos/conversations.repo.ts');
 vi.mock('../repos/messages.repo.ts');
 
 const app = createApp();
@@ -31,6 +38,34 @@ const saved: Message = {
   clientId,
   createdAt: '2026-12-21T12:00:08.000Z',
 };
+
+describe('GET /api/conversations', () => {
+  it('returns the caller’s chats', async () => {
+    const chats: ConversationsResponse = {
+      conversations: [
+        {
+          id: conversationId,
+          kind: 'direct',
+          members: [],
+          lastMessage: saved,
+          createdAt: '2026-12-21T02:00:00.000Z',
+        },
+      ],
+    };
+    signedInAs('caller');
+    vi.mocked(conversationsRepo.listConversations).mockResolvedValue(chats);
+
+    const res = await get('/api/conversations');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(chats);
+    expect(conversationsRepo.listConversations).toHaveBeenCalledWith(callerAuth);
+  });
+
+  it('answers 401 without a session', async () => {
+    expect((await request(app).get('/api/conversations')).status).toBe(401);
+  });
+});
 
 describe('GET /api/conversations/:conversationId/messages', () => {
   const page: MessagesPage = { messages: [saved], nextBefore: 8 };

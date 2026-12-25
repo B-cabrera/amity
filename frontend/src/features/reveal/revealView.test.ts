@@ -55,7 +55,7 @@ describe('connectionTitle', () => {
 });
 
 describe('groupTitle', () => {
-  const group = (members: Podmate[]) => ({ id: 'g1', members });
+  const group = (members: Podmate[]) => ({ id: 'g1', conversationId: 'c1', members });
 
   it('puts the caller first and calls them You', () => {
     const members = [person('a', 'Sam'), person('me', 'Jo'), person('b', 'Ana')];
@@ -89,10 +89,14 @@ describe('hasConnections', () => {
   });
 
   it('is true with either', () => {
-    expect(hasConnections(reveal({ connections: [person('a', 'Ana')] }))).toBe(true);
-    expect(hasConnections(reveal({ groups: [{ id: 'g', members: [person('a', 'Ana')] }] }))).toBe(
-      true,
-    );
+    expect(
+      hasConnections(reveal({ connections: [{ ...person('a', 'Ana'), conversationId: 'c1' }] })),
+    ).toBe(true);
+    expect(
+      hasConnections(
+        reveal({ groups: [{ id: 'g', conversationId: 'c1', members: [person('a', 'Ana')] }] }),
+      ),
+    ).toBe(true);
   });
 });
 

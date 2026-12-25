@@ -1,0 +1,1 @@
+ALTER TABLE "conversation_members" ADD COLUMN "last_chat_push_at" timestamp with time zone;

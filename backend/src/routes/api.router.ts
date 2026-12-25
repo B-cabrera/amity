@@ -12,7 +12,11 @@ import { getCatalog, saveMyInterests, saveMyTraits } from '../controllers/intere
 import { saveMyLocation } from '../controllers/location.controller.ts';
 import { getMyHome } from '../controllers/home.controller.ts';
 import { registerMyPushToken, removeMyPushToken } from '../controllers/push.controller.ts';
-import { listMessages, sendMessage } from '../controllers/conversations.controller.ts';
+import {
+  listConversations,
+  listMessages,
+  sendMessage,
+} from '../controllers/conversations.controller.ts';
 import {
   getReveal,
   leavePod,
@@ -50,6 +54,7 @@ export function createApiRouter() {
   mount(router, api.pods.getReveal, getReveal);
   mount(router, api.pods.saveCheckin, saveCheckin);
 
+  mount(router, api.conversations.list, listConversations);
   mount(router, api.conversations.listMessages, listMessages);
   mount(router, api.conversations.sendMessage, sendMessage);
 

@@ -251,7 +251,11 @@ export async function getReveal(auth: AuthLocals, podId: string): Promise<Reveal
     }
 
     const connectionRows = await tx
-      .select({ userAId: connections.userAId, userBId: connections.userBId })
+      .select({
+        userAId: connections.userAId,
+        userBId: connections.userBId,
+        conversationId: connections.conversationId,
+      })
       .from(connections)
       .where(
         and(
@@ -262,7 +266,11 @@ export async function getReveal(auth: AuthLocals, podId: string): Promise<Reveal
       )
       .orderBy(asc(connections.createdAt), asc(connections.id));
     const groupRows = await tx
-      .select({ groupId: connectionGroupMembers.groupId, userId: connectionGroupMembers.userId })
+      .select({
+        groupId: connectionGroupMembers.groupId,
+        conversationId: connectionGroups.conversationId,
+        userId: connectionGroupMembers.userId,
+      })
       .from(connectionGroupMembers)
       .innerJoin(connectionGroups, eq(connectionGroups.id, connectionGroupMembers.groupId))
       .where(eq(connectionGroups.podId, podId))
@@ -279,35 +287,34 @@ export async function getReveal(auth: AuthLocals, podId: string): Promise<Reveal
     return { membership, connectionRows, groupRows, checkin };
   });
 
-  const connectedIds = connectionRows.map((row) =>
-    row.userAId === auth.user.id ? row.userBId : row.userAId,
-  );
+  const connected = connectionRows.map(({ userAId, userBId, conversationId }) => ({
+    userId: userAId === auth.user.id ? userBId : userAId,
+    conversationId,
+  }));
   // ids come from rows the caller can see (their connections and groups), so reading their
   // public profiles is allowed
   const profiles = new Map(
     (
-      await podmates(
-        auth,
-        [...new Set([...connectedIds, ...groupRows.map((row) => row.userId)])],
-        now,
-      )
+      await podmates(auth, [...new Set([...connected, ...groupRows].map((row) => row.userId))], now)
     ).map((podmate) => [podmate.id, podmate]),
   );
 
-  const membersByGroup = new Map<string, string[]>();
-  for (const { groupId, userId } of groupRows) {
-    membersByGroup.set(groupId, [...(membersByGroup.get(groupId) ?? []), userId]);
-  }
-  const groups: ConnectionGroup[] = [...membersByGroup].map(([id, userIds]) => ({
-    id,
-    members: userIds.flatMap((userId) => profiles.get(userId) ?? []),
-  }));
+  const groups: ConnectionGroup[] = [...Map.groupBy(groupRows, (row) => row.groupId)].map(
+    ([id, rows]) => ({
+      id,
+      conversationId: rows[0]!.conversationId,
+      members: rows.flatMap(({ userId }) => profiles.get(userId) ?? []),
+    }),
+  );
 
   return {
     podId,
     status: membership.status as 'dissolved' | 'closed',
     dissolveReason: membership.dissolveReason,
-    connections: connectedIds.flatMap((id) => profiles.get(id) ?? []),
+    connections: connected.flatMap(({ userId, conversationId }) => {
+      const profile = profiles.get(userId);
+      return profile ? [{ ...profile, conversationId }] : [];
+    }),
     groups,
     canCheckIn: membership.status === 'closed',
     checkinAnswer: checkin?.answer ?? null,

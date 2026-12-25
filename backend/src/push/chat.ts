@@ -1,12 +1,14 @@
 /**
  * Chat pushes: after a user or intro message is saved in a pod chat, the pod's other members who
- * can read the chat hear about it, at most once per CHAT_PUSH_COOLDOWN_MS each.
+ * can read the chat hear about it, at most once per CHAT_PUSH_COOLDOWN_MS each. Messages in any
+ * other chat go to connectionChat.ts.
  */
 import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import { CHAT_PUSH_COOLDOWN_MS } from '@amity/validation';
 import { admin, type Database } from '../db/index.ts';
 import { podMembers, pods, users } from '../db/schema.ts';
 import { getLogger } from '../logger.ts';
+import { pushConnectionChatMessage } from './connectionChat.ts';
 import { chatMessagePush } from './events.ts';
 import { sendPushes, type SendPushes } from './send.ts';
 
@@ -51,8 +53,9 @@ export async function pushChatMessage(
       .innerJoin(users, eq(users.id, podMembers.userId))
       .where(eq(pods.conversationId, message.conversationId));
     const pod = members[0];
-    // not a pod chat, or a pod that is over
-    if (!pod || pod.status !== 'active' || pod.closesAt <= now) return;
+    if (!pod) return await pushConnectionChatMessage(message, { db, now, send });
+    // a pod that is over
+    if (pod.status !== 'active' || pod.closesAt <= now) return;
 
     const candidates = members
       .filter((m) => m.userId !== message.senderId && m.introPostedAt !== null && m.leftAt === null)
