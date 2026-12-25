@@ -1,0 +1,77 @@
+name: preview
+
+# Publishes the app to Expo so it can be opened in Expo Go on a phone.
+# Setup: an EXPO_TOKEN repository secret, and the EXPO_PUBLIC_* repository variables below.
+
+on:
+  pull_request:
+    paths:
+      - frontend/**
+      - validation/**
+      - pnpm-lock.yaml
+      - .github/workflows/preview.yml
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - validation/**
+      - pnpm-lock.yaml
+      - .github/workflows/preview.yml
+  workflow_dispatch:
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    # Forks don't get the token
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PREVIEW_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+      PREVIEW_MESSAGE: ${{ github.event.pull_request.title || github.event.head_commit.message || github.ref_name }}
+    steps:
+      - name: Check for EXPO_TOKEN
+        id: setup
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -n "$EXPO_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No EXPO_TOKEN secret, so no preview was published."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready
+      - uses: pnpm/action-setup@v4
+        if: steps.setup.outputs.ready
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.setup.outputs.ready
+      # EAS CLI adds expo-updates and the update URL to this checkout only; nothing is committed
+      - name: Publish to Expo
+        if: steps.setup.outputs.ready
+        working-directory: frontend
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          # Without an API the app opens, but signing in fails
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://api-not-set.invalid' }}
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          npx --yes eas-cli@28.5.0 update \
+            --branch "$PREVIEW_BRANCH" \
+            --message "${PREVIEW_MESSAGE%%$'\n'*}" \
+            --environment preview \
+            --platform ios \
+            --non-interactive
+          echo "Published. In Expo Go: Projects > Amity > branch \`$PREVIEW_BRANCH\`." >> "$GITHUB_STEP_SUMMARY"
