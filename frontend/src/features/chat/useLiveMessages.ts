@@ -6,7 +6,11 @@ import { AppState } from 'react-native';
 import { addMessageToCache, catchUpMessages } from '@/api/messages';
 import { queryKeys } from '@/api/queryKeys';
 import { authorizeRealtime, supabase } from '@/lib/supabase';
+import { sampleData } from '@/sampleData/enabled';
 import { rowToMessage, type MessageRow } from './realtimeRow';
+
+// sample podmates reply without a live feed, so ask
+const SAMPLE_POLL_MS = 2_000;
 
 const RESUBSCRIBE_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
@@ -35,7 +39,11 @@ export function useLiveMessages(conversationId: string, enabled: boolean) {
       // no live feed to catch up on subscribe, so catch up whenever the screen opens; the cached
       // messages may be from an earlier visit
       catchUp();
-      return () => appState.remove();
+      const poll = sampleData ? setInterval(catchUp, SAMPLE_POLL_MS) : undefined;
+      return () => {
+        clearInterval(poll);
+        appState.remove();
+      };
     }
 
     let disposed = false;

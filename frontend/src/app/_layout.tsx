@@ -9,12 +9,15 @@ import { useColorScheme } from 'nativewind';
 import { useEffect, useState } from 'react';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
+import { setTransport } from '@/api/ApiError';
 import { queryClient } from '@/api/queryClient';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { useSessionRoute, type SessionRoute } from '@/auth/useSessionRoute';
 import { installNotificationHandler } from '@/features/push/notificationHandler';
 import { PushNotifications } from '@/features/push/PushNotifications';
 import { NAV_THEME } from '@/lib/theme';
+import { sampleData } from '@/sampleData/enabled';
+import { sampleTransport } from '@/sampleData';
 
 export const unstable_settings = { anchor: 'index' };
 
@@ -29,6 +32,7 @@ const REDIRECT_TO: Record<SessionRoute, string> = {
 
 SplashScreen.preventAutoHideAsync();
 installNotificationHandler();
+if (sampleData) setTransport(sampleTransport);
 
 export default function RootLayout() {
   const { colorScheme } = useColorScheme();
