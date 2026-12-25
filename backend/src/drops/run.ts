@@ -26,6 +26,8 @@ import { buildEntrants, type DropInput } from './entrants.ts';
 import { planDrop, type Catalog, type DropPlan } from './plan.ts';
 import { nextDropAt, podsCloseAt } from './schedule.ts';
 import { endDuePods } from '../pods/end.ts';
+import { podDroppedPush } from '../push/events.ts';
+import { sendPushes, type Push, type SendPushes } from '../push/send.ts';
 import { introDeadlineFor } from '../pods/rules.ts';
 
 export const DROP_CONFIG: MatchConfig = configs.original;
@@ -181,12 +183,24 @@ export type DropOutcome =
   | { dropId: string; scheduledAt: Date; status: 'completed'; stats: DropPlan['stats'] }
   | { dropId: string; status: 'skipped' };
 
+export interface DropOptions {
+  /** Sends each drop's pushes once its transaction commits. */
+  send?: SendPushes;
+}
+
 /**
- * Runs one drop in its own transaction. The advisory lock means only one drop runs at a time; the
- * row lock and the completed_at check mean a finished drop never reruns.
+ * Runs one drop in its own transaction, then sends its pushes (new pods, and pods it ended). The
+ * advisory lock means only one drop runs at a time; the row lock and the completed_at check mean
+ * a finished drop never reruns.
  */
-export async function runDrop(db: Pick<Database, 'transaction'>, dropId: string, now: Date) {
-  return db.transaction(async (tx: Transaction): Promise<DropOutcome> => {
+export async function runDrop(
+  db: Pick<Database, 'transaction'>,
+  dropId: string,
+  now: Date,
+  { send = sendPushes }: DropOptions = {},
+) {
+  const pushes: Push[] = [];
+  const outcome = await db.transaction(async (tx: Transaction): Promise<DropOutcome> => {
     const [lock] = (await tx.execute(
       sql`select pg_try_advisory_xact_lock(${DROP_JOB_LOCK}) as locked`,
     )) as unknown as { locked: boolean }[];
@@ -201,13 +215,24 @@ export async function runDrop(db: Pick<Database, 'transaction'>, dropId: string,
 
     // Pods close before the next drop; the lifecycle job usually got there first. Ending them here
     // (with their reveal) frees their members for this drop either way.
-    await endDuePods(tx, drop.scheduledAt, now);
+    await endDuePods(tx, drop.scheduledAt, now, { pushes });
 
     const plan = await planDropAt(tx, drop.scheduledAt);
     await saveDrop(tx, drop, plan, now);
     await ensureDrop(tx, nextDropRow(drop.scheduledAt));
+    pushes.push(
+      ...plan.pods.map((p) =>
+        podDroppedPush(
+          { podId: p.id, conversationId: p.conversationId, headline: p.headline },
+          p.memberIds,
+        ),
+      ),
+    );
     return { dropId, scheduledAt: drop.scheduledAt, status: 'completed', stats: plan.stats };
   });
+  // after the commit: a rolled-back drop pushes nothing
+  if (pushes.length > 0) await send(pushes);
+  return outcome;
 }
 
 export interface RunSummary {
@@ -220,6 +245,7 @@ export interface RunSummary {
 export async function runDueDrops(
   now: Date,
   db: Pick<Database, 'select' | 'insert' | 'transaction'> = admin,
+  options: DropOptions = {},
 ): Promise<RunSummary> {
   const due = await db
     .select({ id: drops.id })
@@ -228,7 +254,7 @@ export async function runDueDrops(
     .orderBy(asc(drops.scheduledAt));
 
   const outcomes: DropOutcome[] = [];
-  for (const { id } of due) outcomes.push(await runDrop(db, id, now));
+  for (const { id } of due) outcomes.push(await runDrop(db, id, now, options));
 
   const pendingDrop = () =>
     db
@@ -247,7 +273,11 @@ export async function runDueDrops(
 }
 
 /** For testing: schedules a drop at `now` (if none is) and runs it. */
-export async function runDropNow(now: Date, db: Database = admin): Promise<RunSummary> {
+export async function runDropNow(
+  now: Date,
+  db: Database = admin,
+  options: DropOptions = {},
+): Promise<RunSummary> {
   await ensureDrop(db, { scheduledAt: now, podsCloseAt: podsCloseAt(now) });
-  return runDueDrops(now, db);
+  return runDueDrops(now, db, options);
 }

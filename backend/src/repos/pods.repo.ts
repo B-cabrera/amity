@@ -23,6 +23,7 @@ import {
   pods,
 } from '../db/schema.ts';
 import type { AuthLocals } from '../middlewares/auth.guard.ts';
+import { startChatPush } from '../push/chat.ts';
 import { AmityError } from '../util/AmityError.ts';
 import { messageColumns, toMessage } from './messages.repo.ts';
 import { podmates } from './podmates.ts';
@@ -81,7 +82,7 @@ export async function postIntro(
   const now = new Date();
   if (isOver(membership, now)) throw POD_ENDED();
 
-  return admin.transaction(async (tx) => {
+  const result = await admin.transaction(async (tx) => {
     // claiming the slot first makes concurrent intros race-safe: only one can win it
     const claimed = await tx
       .update(podMembers)
@@ -130,6 +131,11 @@ export async function postIntro(
     }
     return { message: toMessage(existing), created: false };
   });
+  // after the commit, so a rolled-back intro never pushes
+  if (result.created) {
+    startChatPush({ conversationId: membership.conversationId, senderId: auth.user.id, body });
+  }
+  return result;
 }
 
 /**

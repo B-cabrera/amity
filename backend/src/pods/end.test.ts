@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
 import type { Db } from './end.ts';
 import { endDuePods, endedMessage, endPod, findEndingPods } from './end.ts';
+import type { Push } from '../push/send.ts';
 
 const FORMED = new Date('2026-12-25T03:00:00Z');
 const DEADLINE = new Date('2026-12-27T03:00:00Z');
@@ -261,6 +262,76 @@ describe('endPod', () => {
     expect(outcome).toMatchObject({ status: 'closed', connections: 1 });
     expect(argsOf(0, 'for')).toBeUndefined();
     expect(methodsOf(queries)).toEqual(['select', 'select', 'select']);
+  });
+});
+
+describe('endPod pushes', () => {
+  it('tells members who stayed that a dissolved pod ended, without blame', async () => {
+    const { db } = fakeDb([
+      [podRow()],
+      [member('a'), member('b', false), member('c', false), member('d', false, true)],
+      [],
+      [{ id: 'pod-1' }],
+      [],
+    ]);
+    const pushes: Push[] = [];
+    await endPod(db as Db, 'pod-1', AFTER_DEADLINE, AFTER_DEADLINE, { pushes });
+    expect(pushes).toEqual([
+      {
+        userIds: ['a', 'b', 'c'],
+        title: 'Your pod has ended',
+        body: expect.stringMatching(/not enough intros/i),
+        data: { kind: 'pod_dissolved', podId: 'pod-1' },
+      },
+    ]);
+  });
+
+  it('has its own copy for a pod with too few members', async () => {
+    const { db } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c', true, true)],
+      [],
+      [{ id: 'pod-1' }],
+      [],
+    ]);
+    const pushes: Push[] = [];
+    await endPod(db as Db, 'pod-1', FORMED, FORMED, { pushes });
+    expect(pushes).toEqual([
+      expect.objectContaining({
+        userIds: ['a', 'b'],
+        body: expect.stringMatching(/too small/),
+        data: { kind: 'pod_dissolved', podId: 'pod-1' },
+      }),
+    ]);
+  });
+
+  it('tells reveal-eligible members of a closed pod their reveal is ready', async () => {
+    const { db } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c'), member('d', false), member('e', true, true)],
+      [],
+      [{ id: 'pod-1' }],
+      [],
+    ]);
+    const pushes: Push[] = [];
+    await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { pushes });
+    expect(pushes).toEqual([
+      {
+        userIds: ['a', 'b', 'c'],
+        title: 'See who you connected with',
+        body: expect.any(String),
+        data: { kind: 'reveal_ready', podId: 'pod-1' },
+      },
+    ]);
+  });
+
+  it('collects nothing in a dry run or when another run ended the pod', async () => {
+    const pushes: Push[] = [];
+    const dry = fakeDb([[podRow()], [member('a'), member('b'), member('c')], []]);
+    await endPod(dry.db as Db, 'pod-1', CLOSES, CLOSES, { dryRun: true, pushes });
+    const raced = fakeDb([[podRow()], [member('a'), member('b'), member('c')], [], []]);
+    await endPod(raced.db as Db, 'pod-1', CLOSES, CLOSES, { pushes });
+    expect(pushes).toEqual([]);
   });
 });
 

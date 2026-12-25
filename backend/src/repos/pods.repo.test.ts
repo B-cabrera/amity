@@ -4,6 +4,7 @@ import { getReveal, leavePod, postIntro, saveCheckin, savePicks } from './pods.r
 import { connectionPicks, linkupCheckins, messages } from '../db/schema.ts';
 import * as avatar from '../util/avatar.ts';
 import { fakeDb, toSqlParams, toSqlText } from '../../test/fakeDb.ts';
+import { startChatPush } from '../push/chat.ts';
 
 const state = vi.hoisted(() => ({ rls: {} as object, admin: {} as object, transactions: 0 }));
 
@@ -23,6 +24,7 @@ vi.mock('../db/index.ts', () => ({
   dbAs: () => ({ rls: (work: (tx: object) => unknown) => work(state.rls) }),
 }));
 vi.mock('../util/avatar.ts');
+vi.mock('../push/chat.ts');
 
 const auth = { user: { id: 'user-123' } as User, accessToken: 'token' };
 const NOW = new Date('2026-12-27T18:00:00Z');
@@ -109,6 +111,19 @@ describe('postIntro', () => {
     });
   });
 
+  it('starts a chat push for the intro once its transaction is done', async () => {
+    useRls([membership(noIntro)]);
+    useAdmin([{ userId: 'user-123' }], [introRow()]);
+
+    await postIntro(auth, podId, request);
+
+    expect(startChatPush).toHaveBeenCalledExactlyOnceWith({
+      conversationId,
+      senderId: 'user-123',
+      body: request.body,
+    });
+  });
+
   it('only claims the caller’s own row, while the intro is unposted, they have not left and the pod is still open (locked)', async () => {
     useRls([membership(noIntro)]);
     useAdmin([{ userId: 'user-123' }], [introRow()]);
@@ -160,6 +175,7 @@ describe('postIntro', () => {
 
     expect(result.created).toBe(false);
     expect(result.message).toMatchObject({ id: 31, kind: 'intro', clientId });
+    expect(startChatPush).not.toHaveBeenCalled();
     expect(toSqlText(admin.argsOf(1, 'where')?.[0])).toBe(
       '("messages"."user_id" = $1 and "messages"."client_id" = $2)',
     );

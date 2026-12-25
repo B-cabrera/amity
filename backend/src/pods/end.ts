@@ -15,6 +15,8 @@ import {
   podMembers,
   pods,
 } from '../db/schema.ts';
+import { podDissolvedPush, revealReadyPush } from '../push/events.ts';
+import type { Push } from '../push/send.ts';
 import { planReveal } from './reveal.ts';
 import { podEnding, revealEligible, type PodEnding } from './rules.ts';
 
@@ -34,6 +36,11 @@ export interface EndOptions {
   /** Work out what would happen without locking or writing (for a read-only transaction). */
   dryRun?: boolean;
   newId?: () => string;
+  /**
+   * Collects the pushes for each pod that ends, for the caller to send once its transaction
+   * commits (both jobs call this inside theirs).
+   */
+  pushes?: Push[];
 }
 
 /** Posted in the pod chat when it ends. */
@@ -86,7 +93,7 @@ export async function endPod(
   podId: string,
   at: Date,
   endedAt: Date,
-  { dryRun = false, newId = () => crypto.randomUUID() }: EndOptions = {},
+  { dryRun = false, newId = () => crypto.randomUUID(), pushes }: EndOptions = {},
 ): Promise<EndedPod | null> {
   const query = db
     .select({
@@ -151,6 +158,15 @@ export async function endPod(
     kind: 'system',
     body: endedMessage(ending),
   });
+  pushes?.push(
+    ending.status === 'dissolved'
+      ? podDissolvedPush(
+          podId,
+          ending.reason,
+          members.filter((m) => m.leftAt === null).map((m) => m.userId),
+        )
+      : revealReadyPush(podId, revealEligible(members)),
+  );
   return outcome;
 }
 
