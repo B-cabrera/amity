@@ -19,6 +19,7 @@ import {
 } from './pods.schema.ts';
 import type {
   CheckinResponse,
+  ConversationsResponse,
   HomeResponse,
   Message,
   MessagesPage,
@@ -220,6 +221,12 @@ export const api = {
     }),
   },
   conversations: {
+    /** The caller's 1-on-1 and group chats with people they connected with. */
+    list: endpoint<ConversationsResponse>()({
+      method: 'GET',
+      path: '/conversations',
+      protected: true,
+    }),
     /**
      * Query: `before` (a message id) for older pages. Members only; others get 404. A pod member
      * who hasn't posted their intro gets 403 with code `intro_required`.
