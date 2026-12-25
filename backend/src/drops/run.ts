@@ -218,7 +218,9 @@ export async function runDrop(
     await endDuePods(tx, drop.scheduledAt, now, { pushes });
 
     const plan = await planDropAt(tx, drop.scheduledAt);
-    await saveDrop(tx, drop, plan, now);
+    // a drop run after its own close time would form pods that are already over
+    const closesAt = drop.podsCloseAt > now ? drop.podsCloseAt : podsCloseAt(now);
+    await saveDrop(tx, { id: drop.id, podsCloseAt: closesAt }, plan, now);
     await ensureDrop(tx, nextDropRow(drop.scheduledAt));
     pushes.push(
       ...plan.pods.map((p) =>

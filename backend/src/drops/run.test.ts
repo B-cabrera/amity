@@ -160,6 +160,35 @@ describe('runDueDrops', () => {
     });
   });
 
+  it('closes the pods of a drop run past its close time before the next drop from now', async () => {
+    // the Dec 24 drop, first run on Wed Jan 6, after its pods should have closed (Dec 31, 6pm)
+    const late = new Date('2027-01-06T20:00:00Z');
+    const { db, argsOf } = fakeJobDb([
+      [{ id: 'drop-1' }],
+      [{ locked: true }],
+      [{ id: 'drop-1', scheduledAt: DROP_AT, podsCloseAt: CLOSES_AT }],
+      [],
+      ...loadRows(['u1', 'u2', 'u3']),
+      [], // drop_entries
+      [], // conversations
+      [], // pods
+      [], // pod_members
+      [], // conversation_members
+      [], // pod_interests
+      [], // complete the drop
+      [], // next drop
+      [{ scheduledAt: new Date('2027-01-01T03:00:00Z') }],
+    ]);
+
+    await runDueDrops(late, db, { send: fakeSend() });
+
+    // Thu Jan 7, 6pm Pacific, which also caps the 48-hour intro window
+    const closesAt = new Date('2027-01-08T02:00:00Z');
+    expect(argsOf(14, 'values')![0]).toEqual([
+      expect.objectContaining({ closesAt, introDeadline: closesAt }),
+    ]);
+  });
+
   it('ends expired pods w/ their reveal before loading who is free', async () => {
     const posted = new Date('2026-12-18T04:00:00Z');
     const members = ['u1', 'u2', 'u3'].map((userId) => ({
