@@ -468,12 +468,12 @@ describe('getReveal', () => {
   const withConnections = (pod = revealedPod(), checkin: unknown[] = []) => {
     useRls(
       [pod],
-      [{ userAId: 'user-123', userBId: 'user-456' }],
-      [
-        { groupId: 'group-1', userId: 'user-123' },
-        { groupId: 'group-1', userId: 'user-456' },
-        { groupId: 'group-1', userId: 'user-789' },
-      ],
+      [{ userAId: 'user-123', userBId: 'user-456', conversationId: 'direct-1' }],
+      ['user-123', 'user-456', 'user-789'].map((userId) => ({
+        groupId: 'group-1',
+        conversationId: 'group-chat-1',
+        userId,
+      })),
       checkin,
     );
     useAdmin([alex, jo, sam], [{ userId: 'user-456', slug: 'hiking' }], []);
@@ -488,10 +488,11 @@ describe('getReveal', () => {
       podId,
       status: 'closed',
       dissolveReason: null,
-      connections: [podmate(alex, 25, ['hiking'])],
+      connections: [{ ...podmate(alex, 25, ['hiking']), conversationId: 'direct-1' }],
       groups: [
         {
           id: 'group-1',
+          conversationId: 'group-chat-1',
           members: [podmate(sam, 28), podmate(alex, 25, ['hiking']), podmate(jo, 27)],
         },
       ],

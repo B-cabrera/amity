@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fakeDb, toSqlText } from '../../test/fakeDb.ts';
+import { fakeDb, toSqlParams, toSqlText } from '../../test/fakeDb.ts';
 import type { Db } from './end.ts';
 import { endDuePods, endedMessage, endPod, findEndingPods } from './end.ts';
 import type { Push } from '../push/send.ts';
@@ -34,7 +34,7 @@ const methodsOf = (queries: { method: string }[][]) => queries.map((q) => q[0].m
 
 const counter = () => {
   let n = 0;
-  return () => `group-${++n}`;
+  return () => `id-${++n}`;
 };
 
 describe('endedMessage', () => {
@@ -125,19 +125,28 @@ describe('endPod', () => {
       [...mutual('a', 'b'), ...mutual('a', 'c')],
       [{ id: 'pod-1' }],
       [],
+      [{ conversationId: 'id-1' }],
+      [],
       [],
     ]);
 
-    const outcome = await endPod(db as Db, 'pod-1', FORMED, FORMED);
+    const outcome = await endPod(db as Db, 'pod-1', FORMED, FORMED, { newId: counter() });
 
     expect(outcome).toMatchObject({ status: 'dissolved', reason: 'too_few_members' });
     expect(outcome?.connections).toBe(1);
-    expect(argsOf(4, 'values')![0]).toEqual([{ userAId: 'a', userBId: 'b', podId: 'pod-1' }]);
-    expect(argsOf(4, 'onConflictDoNothing')).toBeDefined();
-    expect(argsOf(5, 'values')![0]).toMatchObject({ kind: 'system' });
+    expect(argsOf(4, 'values')![0]).toEqual([{ id: 'id-1', kind: 'direct' }]);
+    expect(argsOf(5, 'values')![0]).toEqual([
+      { userAId: 'a', userBId: 'b', podId: 'pod-1', conversationId: 'id-1' },
+    ]);
+    expect(argsOf(5, 'onConflictDoNothing')).toBeDefined();
+    expect(argsOf(6, 'values')![0]).toEqual([
+      { conversationId: 'id-1', userId: 'a' },
+      { conversationId: 'id-1', userId: 'b' },
+    ]);
+    expect(argsOf(7, 'values')![0]).toMatchObject({ kind: 'system' });
   });
 
-  it('closes a pod and saves mutual picks as connections and maximal groups', async () => {
+  it('closes a pod and saves mutual picks and maximal groups, each with its own chat', async () => {
     // {a,b,c} and {a,b,d} are all-mutual; c–d isn't, so two groups. e picked nobody back.
     const { db, queries, argsOf } = fakeDb([
       [podRow()],
@@ -153,9 +162,7 @@ describe('endPod', () => {
       ],
       [{ id: 'pod-1' }],
       [],
-      [],
-      [],
-      [],
+      [1, 2, 3, 4, 5].map((n) => ({ conversationId: `id-${n}` })),
     ]);
 
     const outcome = await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { newId: counter() });
@@ -172,31 +179,49 @@ describe('endPod', () => {
       'select',
       'select',
       'update',
-      'insert',
-      'insert',
-      'insert',
+      // 1-on-1 chats, connections, chat members
+      ...['insert', 'insert', 'insert'],
+      // group chats, chat members, groups, group members
+      ...['insert', 'insert', 'insert', 'insert'],
+      // the system message
       'insert',
     ]);
-    expect(argsOf(4, 'values')![0]).toEqual([
-      { userAId: 'a', userBId: 'b', podId: 'pod-1' },
-      { userAId: 'a', userBId: 'c', podId: 'pod-1' },
-      { userAId: 'a', userBId: 'd', podId: 'pod-1' },
-      { userAId: 'b', userBId: 'c', podId: 'pod-1' },
-      { userAId: 'b', userBId: 'd', podId: 'pod-1' },
-    ]);
+    expect(argsOf(4, 'values')![0]).toEqual(
+      [1, 2, 3, 4, 5].map((n) => ({ id: `id-${n}`, kind: 'direct' })),
+    );
     expect(argsOf(5, 'values')![0]).toEqual([
-      { id: 'group-1', podId: 'pod-1' },
-      { id: 'group-2', podId: 'pod-1' },
+      { userAId: 'a', userBId: 'b', podId: 'pod-1', conversationId: 'id-1' },
+      { userAId: 'a', userBId: 'c', podId: 'pod-1', conversationId: 'id-2' },
+      { userAId: 'a', userBId: 'd', podId: 'pod-1', conversationId: 'id-3' },
+      { userAId: 'b', userBId: 'c', podId: 'pod-1', conversationId: 'id-4' },
+      { userAId: 'b', userBId: 'd', podId: 'pod-1', conversationId: 'id-5' },
     ]);
-    expect(argsOf(6, 'values')![0]).toEqual([
-      { groupId: 'group-1', userId: 'a' },
-      { groupId: 'group-1', userId: 'b' },
-      { groupId: 'group-1', userId: 'c' },
-      { groupId: 'group-2', userId: 'a' },
-      { groupId: 'group-2', userId: 'b' },
-      { groupId: 'group-2', userId: 'd' },
+    expect(argsOf(6, 'values')![0]).toHaveLength(10);
+    expect(argsOf(7, 'values')![0]).toEqual([
+      { id: 'id-7', kind: 'group' },
+      { id: 'id-9', kind: 'group' },
     ]);
-    expect(argsOf(7, 'values')![0]).toMatchObject({
+    expect(argsOf(8, 'values')![0]).toEqual([
+      { conversationId: 'id-7', userId: 'a' },
+      { conversationId: 'id-7', userId: 'b' },
+      { conversationId: 'id-7', userId: 'c' },
+      { conversationId: 'id-9', userId: 'a' },
+      { conversationId: 'id-9', userId: 'b' },
+      { conversationId: 'id-9', userId: 'd' },
+    ]);
+    expect(argsOf(9, 'values')![0]).toEqual([
+      { id: 'id-6', podId: 'pod-1', conversationId: 'id-7' },
+      { id: 'id-8', podId: 'pod-1', conversationId: 'id-9' },
+    ]);
+    expect(argsOf(10, 'values')![0]).toEqual([
+      { groupId: 'id-6', userId: 'a' },
+      { groupId: 'id-6', userId: 'b' },
+      { groupId: 'id-6', userId: 'c' },
+      { groupId: 'id-8', userId: 'a' },
+      { groupId: 'id-8', userId: 'b' },
+      { groupId: 'id-8', userId: 'd' },
+    ]);
+    expect(argsOf(11, 'values')![0]).toMatchObject({
       body: 'This pod has closed. Check Home for your reveal.',
     });
   });
@@ -210,16 +235,35 @@ describe('endPod', () => {
       picks,
       [{ id: 'pod-1' }],
       [],
-      [],
-      [],
-      [],
+      [1, 2, 3, 4, 5, 6].map((n) => ({ conversationId: `id-${n}` })),
     ]);
 
     const outcome = await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { newId: counter() });
 
     expect(outcome).toMatchObject({ connections: 6, groups: [4] });
-    expect(argsOf(5, 'values')![0]).toEqual([{ id: 'group-1', podId: 'pod-1' }]);
-    expect(argsOf(6, 'values')![0]).toHaveLength(4);
+    expect(argsOf(7, 'values')![0]).toEqual([{ id: 'id-8', kind: 'group' }]);
+    expect(argsOf(8, 'values')![0]).toHaveLength(4);
+    expect(argsOf(10, 'values')![0]).toHaveLength(4);
+  });
+
+  it('opens no second chat for a pair that was already connected', async () => {
+    const { db, queries, argsOf } = fakeDb([
+      [podRow()],
+      [member('a'), member('b'), member('c')],
+      [...mutual('a', 'b'), ...mutual('a', 'c')],
+      [{ id: 'pod-1' }],
+      [],
+      [{ conversationId: 'id-2' }], // a–b conflicted, so only a–c was saved
+    ]);
+
+    await endPod(db as Db, 'pod-1', CLOSES, CLOSES, { newId: counter() });
+
+    expect(methodsOf(queries).slice(4)).toEqual(['insert', 'insert', 'delete', 'insert', 'insert']);
+    expect(toSqlParams(argsOf(6, 'where')![0])).toEqual(['id-1']);
+    expect(argsOf(7, 'values')![0]).toEqual([
+      { conversationId: 'id-2', userId: 'a' },
+      { conversationId: 'id-2', userId: 'c' },
+    ]);
   });
 
   it('does nothing to a pod that already ended', async () => {

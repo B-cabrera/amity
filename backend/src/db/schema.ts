@@ -419,7 +419,7 @@ export const connectionPicks = pgTable(
   ],
 );
 
-/** A mutual pick. Stored once per pair with user_a_id < user_b_id. Its 1-on-1 chat comes in M3.5. */
+/** A mutual pick, with its 1-on-1 chat. Stored once per pair with user_a_id < user_b_id. */
 export const connections = pgTable(
   'connections',
   {
@@ -434,6 +434,11 @@ export const connections = pgTable(
     podId: uuid()
       .notNull()
       .references(() => pods.id),
+    /** Their direct chat, opened with the connection. */
+    conversationId: uuid()
+      .notNull()
+      .unique('connections_conversation_id_unique')
+      .references(() => conversations.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     disconnectedAt: timestamp({ withTimezone: true }),
   },
@@ -449,7 +454,7 @@ export const connections = pgTable(
   ],
 );
 
-/** A largest set of 3+ members of one pod in which every pair picked each other. */
+/** A largest set of 3+ members of one pod in which every pair picked each other, with its group chat. */
 export const connectionGroups = pgTable(
   'connection_groups',
   {
@@ -457,6 +462,11 @@ export const connectionGroups = pgTable(
     podId: uuid()
       .notNull()
       .references(() => pods.id),
+    /** Their group chat, opened with the group. */
+    conversationId: uuid()
+      .notNull()
+      .unique('connection_groups_conversation_id_unique')
+      .references(() => conversations.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

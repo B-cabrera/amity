@@ -133,9 +133,17 @@ export type EndedPod = {
   checkinAnswer: LinkupAnswer | null;
 };
 
-/** A set of 3+ people from one pod who all picked each other. Its group chat comes in M3.5. */
+/** Someone the caller and they picked each other. */
+export type Connection = Podmate & {
+  /** Their 1-on-1 chat. */
+  conversationId: string;
+};
+
+/** A set of 3+ people from one pod who all picked each other. */
 export type ConnectionGroup = {
   id: string;
+  /** Their group chat. */
+  conversationId: string;
   /** The caller included. */
   members: Podmate[];
 };
@@ -145,10 +153,26 @@ export type Reveal = {
   status: 'dissolved' | 'closed';
   dissolveReason: DissolveReason | null;
   /** People the caller and they picked each other. Empty: "No connections this time." */
-  connections: Podmate[];
+  connections: Connection[];
   groups: ConnectionGroup[];
   canCheckIn: boolean;
   checkinAnswer: LinkupAnswer | null;
+};
+
+/** A 1-on-1 or group chat opened by a reveal. Pod chats aren't listed here; Home has them. */
+export type ConversationSummary = {
+  id: string;
+  kind: 'direct' | 'group';
+  /** Everyone in the chat except the caller. */
+  members: Podmate[];
+  /** null until someone writes. */
+  lastMessage: Message | null;
+  createdAt: string;
+};
+
+export type ConversationsResponse = {
+  /** Latest activity first: the last message, or the reveal for a chat nobody has written in. */
+  conversations: ConversationSummary[];
 };
 
 export type HomeResponse = {

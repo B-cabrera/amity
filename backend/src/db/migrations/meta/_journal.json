@@ -57,6 +57,13 @@
       "when": 1798010130369,
       "tag": "0007_push_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798237288042,
+      "tag": "0008_connection_chats",
+      "breakpoints": true
     }
   ]
 }

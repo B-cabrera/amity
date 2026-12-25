@@ -11,16 +11,18 @@ import {
   connectionGroups,
   connectionPicks,
   connections,
+  conversationMembers,
+  conversations,
   messages,
   podMembers,
   pods,
 } from '../db/schema.ts';
 import { podDissolvedPush, revealReadyPush } from '../push/events.ts';
 import type { Push } from '../push/send.ts';
-import { planReveal } from './reveal.ts';
+import { planReveal, type Reveal } from './reveal.ts';
 import { podEnding, revealEligible, type PodEnding } from './rules.ts';
 
-export type Db = Pick<Database, 'select' | 'insert' | 'update'>;
+export type Db = Pick<Database, 'select' | 'insert' | 'update' | 'delete'>;
 
 export interface EndedPod {
   podId: string;
@@ -85,8 +87,8 @@ export async function findEndingPods(db: Db, at: Date): Promise<string[]> {
 
 /**
  * Ends one pod if its rules say so at `at`: locks the row, sets the status and reveal time, saves
- * mutual picks as connections and each maximal all-mutual set of 3+ as a group, and posts a system
- * message. null if the pod is gone, already ended or no longer due.
+ * mutual picks as connections and each maximal all-mutual set of 3+ as a group, each with its own
+ * chat, and posts a system message. null if the pod is gone, already ended or no longer due.
  */
 export async function endPod(
   db: Db,
@@ -140,19 +142,8 @@ export async function endPod(
     .returning({ id: pods.id });
   if (!ended) return null;
 
-  if (reveal.connections.length > 0) {
-    await db
-      .insert(connections)
-      .values(reveal.connections.map((c) => ({ ...c, podId })))
-      .onConflictDoNothing({ target: [connections.userAId, connections.userBId] });
-  }
-  if (reveal.groups.length > 0) {
-    const groups = reveal.groups.map((memberIds) => ({ id: newId(), memberIds }));
-    await db.insert(connectionGroups).values(groups.map(({ id }) => ({ id, podId })));
-    await db
-      .insert(connectionGroupMembers)
-      .values(groups.flatMap((g) => g.memberIds.map((userId) => ({ groupId: g.id, userId }))));
-  }
+  await saveConnections(db, podId, reveal.connections, newId);
+  await saveGroups(db, podId, reveal.groups, newId);
   await db.insert(messages).values({
     conversationId: pod.conversationId,
     kind: 'system',
@@ -168,6 +159,76 @@ export async function endPod(
       : revealReadyPush(podId, revealEligible(members)),
   );
   return outcome;
+}
+
+/** Saves each mutual pick as a connection and opens its 1-on-1 chat. */
+async function saveConnections(
+  db: Db,
+  podId: string,
+  pairs: Reveal['connections'],
+  newId: () => string,
+): Promise<void> {
+  if (pairs.length === 0) return;
+  const chats = pairs.map((pair) => ({ ...pair, conversationId: newId() }));
+  await db
+    .insert(conversations)
+    .values(chats.map((c) => ({ id: c.conversationId, kind: 'direct' as const })));
+  const saved = await db
+    .insert(connections)
+    .values(chats.map((c) => ({ ...c, podId })))
+    .onConflictDoNothing({ target: [connections.userAId, connections.userBId] })
+    .returning({ conversationId: connections.conversationId });
+
+  // a pair that was already connected keeps the chat it has
+  const savedIds = new Set(saved.map((s) => s.conversationId));
+  const unused = chats.filter((c) => !savedIds.has(c.conversationId));
+  if (unused.length > 0) {
+    await db.delete(conversations).where(
+      inArray(
+        conversations.id,
+        unused.map((c) => c.conversationId),
+      ),
+    );
+  }
+
+  const members = chats
+    .filter((c) => savedIds.has(c.conversationId))
+    .flatMap(({ conversationId, userAId, userBId }) => [
+      { conversationId, userId: userAId },
+      { conversationId, userId: userBId },
+    ]);
+  if (members.length > 0) await db.insert(conversationMembers).values(members);
+}
+
+/** Saves each group and opens its group chat. */
+async function saveGroups(
+  db: Db,
+  podId: string,
+  memberLists: Reveal['groups'],
+  newId: () => string,
+): Promise<void> {
+  if (memberLists.length === 0) return;
+  const groups = memberLists.map((memberIds) => ({
+    id: newId(),
+    conversationId: newId(),
+    memberIds,
+  }));
+  await db
+    .insert(conversations)
+    .values(groups.map((g) => ({ id: g.conversationId, kind: 'group' as const })));
+  await db
+    .insert(conversationMembers)
+    .values(
+      groups.flatMap(({ conversationId, memberIds }) =>
+        memberIds.map((userId) => ({ conversationId, userId })),
+      ),
+    );
+  await db
+    .insert(connectionGroups)
+    .values(groups.map(({ id, conversationId }) => ({ id, podId, conversationId })));
+  await db
+    .insert(connectionGroupMembers)
+    .values(groups.flatMap((g) => g.memberIds.map((userId) => ({ groupId: g.id, userId }))));
 }
 
 /** Ends every active pod due at `at`, recording `endedAt` as when it ended. */

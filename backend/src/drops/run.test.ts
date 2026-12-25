@@ -190,7 +190,9 @@ describe('runDueDrops', () => {
         { pickerId: 'u2', pickedId: 'u1' },
       ],
       [{ id: 'old' }], // ended
-      [], // connections
+      [], // the connection's chat
+      [{ conversationId: 'chat-1' }], // connections
+      [], // unused chats (the fake answers with another id than the job made)
       [], // system message
       ...loadRows([]),
       [], // complete the drop
@@ -208,10 +210,13 @@ describe('runDueDrops', () => {
       endedAt: NOW,
       revealedAt: NOW,
     });
-    expect(argsOf(9, 'values')![0]).toEqual([{ userAId: 'u1', userBId: 'u2', podId: 'old' }]);
-    expect(argsOf(10, 'values')![0]).toMatchObject({ conversationId: 'c-old', kind: 'system' });
+    expect(argsOf(9, 'values')![0]).toMatchObject([{ kind: 'direct' }]);
+    expect(argsOf(10, 'values')![0]).toMatchObject([
+      { userAId: 'u1', userBId: 'u2', podId: 'old' },
+    ]);
+    expect(argsOf(12, 'values')![0]).toMatchObject({ conversationId: 'c-old', kind: 'system' });
     // then the drop loads users
-    expect(queries[11][0].method).toBe('select');
+    expect(queries[13][0].method).toBe('select');
     // the pod it ended gets its reveal push with the drop's
     expect(send).toHaveBeenCalledWith([
       expect.objectContaining({
