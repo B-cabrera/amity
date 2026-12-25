@@ -64,6 +64,13 @@
       "when": 1798237288042,
       "tag": "0008_connection_chats",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798237570542,
+      "tag": "0009_group_chat_push",
+      "breakpoints": true
     }
   ]
 }

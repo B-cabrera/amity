@@ -261,6 +261,8 @@ export const conversationMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     joinedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** The last push this member got for a group chat; pod chats keep theirs on pod_members. */
+    lastChatPushAt: timestamp({ withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.userId] }),

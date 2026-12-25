@@ -83,11 +83,10 @@ describe('pushChatMessage', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('sends nothing, and claims nothing, for a pod that is over or a chat that is not a pod', async () => {
+  it('sends nothing, and claims nothing, for a pod that is over', async () => {
     for (const rows of [
       [row('sender', { status: 'closed' }), row('reader', { status: 'closed' })],
       [row('sender', { closesAt: NOW }), row('reader', { closesAt: NOW })],
-      [],
     ]) {
       const { db, queries } = fakeDb([rows]);
       const send = fakeSend();

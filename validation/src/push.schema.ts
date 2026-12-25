@@ -49,7 +49,7 @@ export const pushDataSchema = z.discriminatedUnion('kind', [
 ]);
 export type PushData = z.infer<typeof pushDataSchema>;
 
-/** Chat messages push at most once per pod per recipient in this window. */
+/** Messages in a pod or group chat push at most once per chat per recipient in this window. */
 export const CHAT_PUSH_COOLDOWN_MS = 10 * 60 * 1000;
 /** The intro reminder goes out this long before the intro deadline, to members who haven't posted. */
 export const INTRO_REMINDER_BEFORE_MS = 12 * 60 * 60 * 1000;
