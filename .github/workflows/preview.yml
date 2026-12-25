@@ -62,7 +62,8 @@ jobs:
         if: steps.setup.outputs.ready
         working-directory: frontend
         env:
-          # Without an API the app opens, but signing in fails
+          # Without an API the preview runs on sample data (src/sampleData), in Expo Go only
+          EXPO_PUBLIC_SAMPLE_DATA: ${{ vars.EXPO_PUBLIC_API_URL == '' }}
           EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://api-not-set.invalid' }}
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
