@@ -44,6 +44,16 @@ describe('podsCloseAt', () => {
     expect(podsCloseAt(at('2026-12-25T03:00:00Z')).toISOString()).toBe('2027-01-01T02:00:00.000Z');
   });
 
+  it('closes a week later when the drop runs inside the hour before the next one', () => {
+    // Thu Dec 24 6:50pm Pacific: this week's close (6pm) has passed
+    expect(podsCloseAt(at('2026-12-25T02:50:00Z')).toISOString()).toBe('2027-01-01T02:00:00.000Z');
+    expect(podsCloseAt(at('2026-12-25T02:00:00Z')).toISOString()).toBe('2027-01-01T02:00:00.000Z');
+  });
+
+  it("keeps this week's close just before it", () => {
+    expect(podsCloseAt(at('2026-12-25T01:59:00Z')).toISOString()).toBe('2026-12-25T02:00:00.000Z');
+  });
+
   it('closes at 6pm local across a DST change', () => {
     expect(podsCloseAt(at('2026-10-30T02:00:00Z')).toISOString()).toBe('2026-11-06T02:00:00.000Z');
   });

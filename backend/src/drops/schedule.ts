@@ -36,9 +36,15 @@ export function nextDropAt(after: Date, schedule: Schedule = DROP_SCHEDULE): Dat
   throw new Error('unreachable: a weekly drop is always within 8 days');
 }
 
-/** When the pods formed at `dropAt` close: shortly before the following drop. */
+/**
+ * When the pods formed at `dropAt` close: shortly before the following drop. A drop off the schedule
+ * (`pnpm drop --now`) inside that window would close before it formed, so it closes a week later.
+ */
 export function podsCloseAt(dropAt: Date, schedule: Schedule = DROP_SCHEDULE): Date {
-  return new Date(nextDropAt(dropAt, schedule).getTime() - schedule.podsCloseBeforeNextDropMs);
+  const next = nextDropAt(dropAt, schedule);
+  const close = new Date(next.getTime() - schedule.podsCloseBeforeNextDropMs);
+  if (close > dropAt) return close;
+  return new Date(nextDropAt(next, schedule).getTime() - schedule.podsCloseBeforeNextDropMs);
 }
 
 type WallClock = {
