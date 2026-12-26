@@ -21,9 +21,18 @@ const FALLBACK_MESSAGES: Record<number, string> = {
   429: 'Too many attempts. Please try again later.',
 };
 
+export type Transport = (url: string, init: RequestInit) => Promise<Response>;
+
+let transport: Transport = (url, init) => fetch(url, init);
+
+/** Answers requests with something other than the network; only for sample-data mode. */
+export function setTransport(next: Transport) {
+  transport = next;
+}
+
 export async function send(url: string, init: RequestInit) {
   try {
-    return await fetch(url, init);
+    return await transport(url, init);
   } catch {
     throw new ApiError(NETWORK_ERROR_STATUS, "Can't reach Amity. Check your connection.");
   }

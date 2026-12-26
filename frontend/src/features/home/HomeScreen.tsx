@@ -11,6 +11,8 @@ import { FormMessage } from '@/components/FormMessage';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { NotificationsReminder } from '@/features/push/NotificationsReminder';
+import { sampleData } from '@/sampleData/enabled';
+import { SampleDataMenu } from '@/sampleData/SampleDataMenu';
 
 import { DropCountdown } from './DropCountdown';
 import { EndedPodCard } from './EndedPodCard';
@@ -124,6 +126,8 @@ export function HomeScreen() {
         {view.kind === 'waiting' ? (
           <DropCountdown nextDropAt={view.nextDropAt} onElapsed={refetchHome} />
         ) : null}
+
+        {sampleData ? <SampleDataMenu /> : null}
 
         <View className="mt-auto items-center">
           <Button variant="ghost" size="sm" onPress={signOut} accessibilityHint="Signs you out">

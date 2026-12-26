@@ -2,6 +2,7 @@ import { api } from '@amity/validation';
 import { File } from 'expo-file-system';
 import { call } from '@/api/client';
 import { ApiError, NETWORK_ERROR_STATUS } from '@/api/ApiError';
+import { sampleData } from '@/sampleData/enabled';
 import { buildAvatarUploadRequest, uploadErrorMessage } from './avatarUploadRequest';
 
 /** A fraction from 0 to 1. */
@@ -12,6 +13,9 @@ export type UploadProgressHandler = (fraction: number) => void;
  * profile photo. Resolves to the updated profile.
  */
 export async function uploadAvatar(fileUri: string, onProgress?: UploadProgressHandler) {
+  // the photo stays on the phone
+  if (sampleData) return call(api.me.setAvatar, { path: fileUri });
+
   const { path, signedUrl } = await call(api.me.getAvatarUploadUrl);
   const { url, method, headers } = buildAvatarUploadRequest(signedUrl);
 

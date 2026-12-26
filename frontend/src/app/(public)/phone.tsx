@@ -14,6 +14,7 @@ import { describeError } from '@/features/auth/describeError';
 import { formatUsPhoneInput } from '@/features/auth/phone';
 import { SubmitButton } from '@/features/auth/SubmitButton';
 import { useRequestOtp } from '@/features/auth/useRequestOtp';
+import { SampleDataNote } from '@/sampleData/SampleDataNote';
 
 export default function Phone() {
   const [phone, setPhone] = useState('');
@@ -64,6 +65,7 @@ export default function Phone() {
       <Button variant="ghost" onPress={() => router.dismissTo('/welcome')}>
         <Text>Back</Text>
       </Button>
+      <SampleDataNote />
     </FormScreen>
   );
 }

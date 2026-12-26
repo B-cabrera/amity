@@ -62,11 +62,15 @@ jobs:
         if: steps.setup.outputs.ready
         working-directory: frontend
         env:
-          # Without an API the app opens, but signing in fails
+          # Without an API the preview runs on sample data (src/sampleData), in Expo Go only
+          EXPO_PUBLIC_SAMPLE_DATA: ${{ vars.EXPO_PUBLIC_API_URL == '' }}
           EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://api-not-set.invalid' }}
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-        run: pnpm exec expo export --platform ios --output-dir dist --source-maps --dump-assetmap
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export EXPO_PUBLIC_PREVIEW_VERSION="$PREVIEW_BRANCH ${COMMIT:0:7}"
+          pnpm exec expo export --platform ios --output-dir dist --source-maps --dump-assetmap
       # EAS CLI adds expo-updates and the update URL to this checkout only; nothing is committed
       - name: Publish to Expo
         if: steps.setup.outputs.ready
